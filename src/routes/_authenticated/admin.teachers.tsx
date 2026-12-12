@@ -1,0 +1,160 @@
+import { useState, type FormEvent } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Plus } from "lucide-react";
+import { StatusPill } from "@/components/proctoai-brand";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { supabase } from "@/integrations/supabase/client";
+import { adminCreateUser, adminUpdateUserRole } from "@/lib/proctoring.functions";
+import { toast } from "sonner";
+import { AdminUserActions } from "@/components/admin-user-actions";
+
+export const Route = createFileRoute("/_authenticated/admin/teachers")({
+  head: () => ({
+    meta: [
+      { title: "Teacher Management — ProctoAI Admin" },
+      { name: "description", content: "Provision educator accounts, assign departments, and manage active status." },
+      { property: "og:title", content: "Teacher Management — ProctoAI Admin" },
+      { property: "og:description", content: "Institutional faculty directory." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: AdminTeachersPage,
+});
+
+function AdminTeachersPage() {
+  const queryClient = useQueryClient();
+  const createUserFn = useServerFn(adminCreateUser);
+  const updateRoleFn = useServerFn(adminUpdateUserRole);
+  const [open, setOpen] = useState(false);
+  const [fullName, setFullName] = useState("");
+  const [userCode, setUserCode] = useState("");
+  const [email, setEmail] = useState("");
+  const [department, setDepartment] = useState("School of Computing");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [search, setSearch] = useState("");
+
+  const { data } = useQuery({
+    queryKey: ["admin", "teachers-list"],
+    queryFn: async () => {
+      const [{ data: profiles }, { data: roles }, { data: courses }] = await Promise.all([
+        supabase.from("profiles").select("*").order("created_at", { ascending: false }),
+        supabase.from("user_roles").select("user_id, role"),
+        supabase.from("courses").select("id, teacher_id"),
+      ]);
+      const roleFor = (id: string) => {
+        const held = (roles ?? []).filter((r) => r.user_id === id).map((r) => r.role);
+        return held.includes("admin") ? "admin" : held.includes("teacher") ? "teacher" : "student";
+      };
+      return {
+        teachers: (profiles ?? []).filter((p) => roleFor(p.id) === "teacher"),
+        courses: courses ?? [],
+      };
+    },
+  });
+
+  async function handleAdd(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await createUserFn({ data: { fullName, email, password, role: "teacher", userCode, department } });
+      toast.success("Teacher account created");
+      setOpen(false);
+      setFullName(""); setEmail(""); setPassword(""); setUserCode("");
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
+      queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to create teacher");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleStatus(id: string, current: string) {
+    const next = current === "active" ? "inactive" : "active";
+    try {
+      await updateRoleFn({ data: { targetUserId: id, role: "teacher", status: next } });
+      toast.success(`Teacher ${next}`);
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
+      queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Account update failed"); }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Teacher Management</h1>
+          <p className="text-sm text-muted-foreground">Manage institutional faculty accounts and assigned courses.</p>
+        </div>
+        <Button onClick={() => setOpen(true)}><Plus className="mr-1.5 h-4 w-4" />Add Teacher</Button>
+      </div>
+
+      <Input aria-label="Search teachers" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search faculty by name, email, ID, or department..." className="max-w-md" />
+      <div className="procto-card overflow-x-auto">
+        <table className="w-full min-w-[700px] text-left text-sm">
+          <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground uppercase">
+            <tr>
+              <th className="px-5 py-3">Teacher ID</th>
+              <th className="px-5 py-3">Full Name</th>
+              <th className="px-5 py-3">Email</th>
+              <th className="px-5 py-3">Department</th>
+              <th className="px-5 py-3">Courses</th>
+              <th className="px-5 py-3">Status</th>
+              <th className="px-5 py-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {(data?.teachers ?? []).length === 0 ? (
+              <tr><td colSpan={7} className="px-5 py-10 text-center text-muted-foreground">No teacher accounts yet.</td></tr>
+            ) : (
+              (data?.teachers ?? []).filter((t) => `${t.full_name} ${t.email} ${t.user_code} ${t.department}`.toLowerCase().includes(search.toLowerCase())).map((t) => (
+                <tr key={t.id}>
+                  <td className="px-5 py-3.5 font-mono text-xs">{t.user_code || "—"}</td>
+                  <td className="px-5 py-3.5 font-semibold">{t.full_name}</td>
+                  <td className="px-5 py-3.5 text-muted-foreground">{t.email}</td>
+                  <td className="px-5 py-3.5 text-muted-foreground">{t.department || "—"}</td>
+                  <td className="px-5 py-3.5 tnum">{(data?.courses ?? []).filter((c) => c.teacher_id === t.id).length}</td>
+                  <td className="px-5 py-3.5"><StatusPill status={t.status === "active" ? "Active" : "Inactive"} /></td>
+                  <td className="px-5 py-3.5 text-right">
+                    <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                      <AdminUserActions user={t} currentRole="teacher" />
+                      <Button size="sm" variant="outline" onClick={() => void toggleStatus(t.id, t.status)}>
+                        {t.status === "active" ? "Deactivate" : "Reactivate"}
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Add Faculty / Teacher Account</DialogTitle></DialogHeader>
+          <form onSubmit={handleAdd} className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1"><Label>Full Name</Label><Input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Dr. Sarah Williams" required /></div>
+              <div className="space-y-1"><Label>Teacher ID</Label><Input value={userCode} onChange={(e) => setUserCode(e.target.value)} placeholder="TCH-204" /></div>
+            </div>
+            <div className="space-y-1"><Label>Email</Label><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
+            <div className="space-y-1"><Label>Department</Label><Input value={department} onChange={(e) => setDepartment(e.target.value)} /></div>
+            <div className="space-y-1"><Label>Temporary Password</Label><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button type="submit" disabled={busy}>{busy ? "Creating..." : "Create Teacher"}</Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

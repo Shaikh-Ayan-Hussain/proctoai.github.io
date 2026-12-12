@@ -1,0 +1,21 @@
+# ProctoAI Implementation Roadmap
+
+- [x] Enable Lovable Cloud & PostgreSQL schema (profiles, user_roles, courses, enrollments, questions, question_options, exams, exam_questions, attempts, consents, answers, proctoring_events, ai_predictions, evidence, results, review_decisions, appeals, retake_grants, notifications, audit_logs, system_settings) with RLS, GRANTs, private `evidence` bucket, and server RPCs
+- [x] Core shared domain logic & unit tests (`src/lib/proctoai-domain.ts`, `src/test/proctoai-domain.test.ts`)
+- [x] Server functions (`src/lib/proctoring.functions.ts`) for AI risk evaluation, admin user CRUD & bulk CSV import, authorized evidence signed URLs with audit log, and AI health telemetry
+- [x] Design system in `src/styles.css` (OKLCH Proctor Vanguard / ProctoAI Blue palette, Inter font, animations) + `src/routes/__root.tsx`
+- [x] Landing page (`src/routes/index.tsx`) with React Bits animations, live dashboard preview, features, how it works, portals, privacy, CTA, and footer
+- [x] Authentication routes (`/login`, `/register`, `/forgot-password`, `/reset-password`) + interactive `/demo` walkthrough
+- [x] Student Portal (`/_authenticated/student/*`) + Distraction-Free Online Examination Engine (`/_authenticated/exam/$examId`)
+- [x] Teacher Portal (`/_authenticated/teacher/*`) + Live Proctoring Cockpit & Review Modal
+- [x] Admin Control Tower (`/_authenticated/admin/*`) including Audit Logs and System & Compliance Settings
+- [x] Public & demo Playwright verification, build check, and unit tests passing
+- [x] Complete dedicated teacher/admin sign-in and reliable administrator-provisioned roles
+- [x] Complete staff course/enrollment management, user editing, exam editing/duplication, and admin question authoring
+- [x] Add all-role account authority directory, staff profile/password forms, risk weight controls, integrity report exports, analytics date filters, and audit search
+- [x] Verify teacher/admin authorization and signed-in management workflows; preserve student pages (34 automated tests and live administrator provisioning → teacher login → course/question/exam publishing/duplication verified)
+- [x] Assign first administrator to the registered account selected by the user
+- [x] Set strong administrator password for mubeenmuhammad620@gmail.com and verified live `/admin/login` sign-in
+- [x] Audited forgot-password & reset-password recovery flow and email delivery status
+- [x] Verified all add, edit, delete, and database persistence flows (accounts, courses, questions, exams) plus mobile and desktop responsiveness
+- [ ] Connect a trained AI inference service (blocked: user-supplied model/service unavailable; current monitoring uses the behavioral baseline)
