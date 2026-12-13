@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, Pencil } from "lucide-react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { StatusPill } from "@/components/proctoai-brand";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -34,6 +35,8 @@ export function StaffQuestionBank() {
   const [options, setOptions] = useState(["", "", "", ""]);
   const [correctIdx, setCorrectIdx] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const questions = (data?.questions ?? []).filter((q) => {
     if (courseFilter !== "all" && q.course_id !== courseFilter) return false;
@@ -76,15 +79,21 @@ export function StaffQuestionBank() {
     }
   }
 
-  async function handleDelete(id: string) {
-    if (!window.confirm("Delete this question? Questions used in active exams cannot be deleted.")) return;
-    const { error } = await supabase.from("questions").delete().eq("id", id);
-    if (error) {
-      toast.error(error.code === "23503" ? "This question is already used in an exam. Remove it from the exam first." : formatFriendlyError(error, "Could not delete this question."));
-      return;
+  async function handleConfirmDelete() {
+    if (!deleteTargetId) return;
+    setDeleting(true);
+    try {
+      const { error } = await supabase.from("questions").delete().eq("id", deleteTargetId);
+      if (error) {
+        toast.error(error.code === "23503" ? "This question is already used in an exam. Remove it from the exam first." : formatFriendlyError(error, "Could not delete this question."));
+        return;
+      }
+      toast.success("Question deleted.");
+      setDeleteTargetId(null);
+      queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } finally {
+      setDeleting(false);
     }
-    toast.success("Question deleted.");
-    queryClient.invalidateQueries({ queryKey: ["staff"] });
   }
 
   const courseMap = new Map(courses.map((c) => [c.id, c.course_code]));
@@ -150,7 +159,7 @@ export function StaffQuestionBank() {
                 setOptions(opts.length ? opts.map((o) => o.option_text) : ["", "", "", ""]);
                 setCorrectIdx(Math.max(0, opts.findIndex((o) => o.is_correct))); setOpen(true);
               }}><Pencil className="h-4 w-4" /></Button>
-              <Button size="icon" variant="ghost" aria-label="Delete question" onClick={() => void handleDelete(q.id)}>
+              <Button size="icon" variant="ghost" aria-label="Delete question" onClick={() => setDeleteTargetId(q.id)}>
                 <Trash2 className="h-4 w-4 text-destructive" />
               </Button></div>
             </div>
@@ -232,6 +241,17 @@ export function StaffQuestionBank() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(deleteTargetId)}
+        onOpenChange={(v) => !v && setDeleteTargetId(null)}
+        title="Delete Question?"
+        description="Are you sure you want to delete this question? Questions already used in active exams cannot be deleted."
+        confirmLabel="Delete Question"
+        destructive
+        busy={deleting}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

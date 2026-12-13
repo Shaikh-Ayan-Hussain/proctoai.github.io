@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { adminDeleteUser, adminEditUser, adminUpdateUserRole } from "@/lib/proctoring.functions";
 import type { UserRole } from "@/lib/proctoai-domain";
@@ -35,6 +36,7 @@ export function AdminUserActions({
 
   const [open, setOpen] = useState(false);
   const [roleOpen, setRoleOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState(user.full_name);
   const [code, setCode] = useState(user.user_code ?? "");
@@ -73,14 +75,12 @@ export function AdminUserActions({
     }
   }
 
-  async function handleDelete() {
-    if (!window.confirm(`Delete ${user.full_name} (${user.email})? Accounts with courses or exam attempts should be deactivated instead.`)) {
-      return;
-    }
+  async function handleConfirmDelete() {
     setBusy(true);
     try {
       await remove({ data: { targetUserId: user.id } });
       toast.success("Account deleted.");
+      setDeleteConfirmOpen(false);
       await client.invalidateQueries({ queryKey: ["admin"] });
       await client.invalidateQueries({ queryKey: ["staff"] });
     } catch (err) {
@@ -123,7 +123,7 @@ export function AdminUserActions({
           variant="ghost"
           disabled={busy}
           aria-label={`Delete ${user.full_name}`}
-          onClick={() => void handleDelete()}
+          onClick={() => setDeleteConfirmOpen(true)}
         >
           <Trash2 className="h-4 w-4 text-destructive" />
         </Button>
@@ -189,6 +189,16 @@ export function AdminUserActions({
           </div>
         </DialogContent>
       </Dialog>
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        onOpenChange={setDeleteConfirmOpen}
+        title={`Delete ${user.full_name}?`}
+        description={`Delete account for ${user.email}? Accounts with courses or exam attempts should be deactivated instead.`}
+        confirmLabel="Delete Account"
+        destructive
+        busy={busy}
+        onConfirm={handleConfirmDelete}
+      />
     </span>
   );
 }

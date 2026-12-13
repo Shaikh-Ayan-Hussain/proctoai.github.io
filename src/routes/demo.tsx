@@ -280,7 +280,7 @@ function DemoPage() {
                   <tr>
                     <th className="py-2.5">Student</th>
                     <th className="py-2.5">Examination</th>
-                    <th className="py-2.5">Telemetry</th>
+                    <th className="py-2.5">Device Status</th>
                     <th className="py-2.5">Alert Indicator</th>
                     <th className="py-2.5">Risk</th>
                     <th className="py-2.5 text-right">Action</th>

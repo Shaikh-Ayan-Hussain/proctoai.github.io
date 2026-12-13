@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { formatAuthEmailError, getPasswordRequirements, parseAuthCallbackUrl } from "@/lib/auth-email-helpers";
+import { hasSupabaseClientConfig } from "@/lib/friendly-errors";
 import { validatePasswordPolicy } from "@/lib/proctoai-domain";
 import { toast } from "sonner";
 
@@ -43,6 +44,11 @@ function ResetPasswordPage() {
 
     if (parsed.error || parsed.errorDescription) {
       setLinkError(formatAuthEmailError(parsed.errorDescription ?? parsed.error ?? "Recovery link expired."));
+      setChecking(false);
+      return;
+    }
+    if (!hasSupabaseClientConfig()) {
+      setLinkError("Database connection is not set up yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in your environment settings.");
       setChecking(false);
       return;
     }
@@ -123,6 +129,10 @@ function ResetPasswordPage() {
     }
     if (password !== confirm) {
       setErr("Passwords do not match.");
+      return;
+    }
+    if (!hasSupabaseClientConfig()) {
+      setErr("Database connection is not set up yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in your environment settings.");
       return;
     }
     setLoading(true);

@@ -21,7 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { formatAuthEmailError, isEmailNotConfirmedError, normalizeEmail } from "@/lib/auth-email-helpers";
-import { formatFriendlyError } from "@/lib/friendly-errors";
+import { formatFriendlyError, hasSupabaseClientConfig } from "@/lib/friendly-errors";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -74,6 +74,10 @@ export function LoginForm({
     setUnconfirmedEmail(null);
     if (!email.trim() || !password) {
       setErrorMsg("Please enter both your email address and password.");
+      return;
+    }
+    if (!hasSupabaseClientConfig()) {
+      setErrorMsg("Database connection is not set up yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in your environment settings.");
       return;
     }
     setSubmitting(true);
@@ -152,6 +156,10 @@ export function LoginForm({
 
   async function handleResendVerification() {
     if (!unconfirmedEmail) return;
+    if (!hasSupabaseClientConfig()) {
+      setErrorMsg("Database connection is not set up yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in your environment settings.");
+      return;
+    }
     setResending(true);
     try {
       const { error } = await supabase.auth.resend({

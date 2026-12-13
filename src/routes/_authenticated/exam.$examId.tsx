@@ -124,6 +124,22 @@ function OnlineExamPage() {
   const wasFullscreenRef = useRef(false);
   const lastTabSwitchAtRef = useRef(0);
   const serverOffsetMsRef = useRef(0);
+  const paperRef = useRef<ExamPaper | null>(null);
+  const dirtyShortIdsRef = useRef<Set<string>>(new Set());
+  const shortSaveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    paperRef.current = paper;
+  }, [paper]);
+
+  useEffect(
+    () => () => {
+      if (shortSaveTimerRef.current !== null) {
+        window.clearTimeout(shortSaveTimerRef.current);
+      }
+    },
+    [],
+  );
 
   const { data: examMeta } = useQuery({
     queryKey: ["exam-meta", examId],
@@ -311,8 +327,9 @@ function OnlineExamPage() {
         return;
       }
       const parsed = loaded as unknown as ExamPaper;
+      paperRef.current = parsed;
       setPaper(parsed);
-      if (!["InProgress", "Flagged"].includes(parsed.attempt.status)) {
+      if (!["InProgress", "Flagged"].includes(parsed.attempt.status) || Boolean(parsed.attempt.submitted_at)) {
         if (document.fullscreenElement) await document.exitFullscreen?.().catch(() => {});
         setSubmittedAt(parsed.attempt.submitted_at);
         setPhase("submitted");
@@ -380,13 +397,70 @@ function OnlineExamPage() {
     }
   }, []);
 
+  const persistAnswer = useCallback(async (updated: ExamPaperQuestion) => {
+    const currentPaper = paperRef.current;
+    if (!currentPaper) return;
+    dirtyShortIdsRef.current.delete(updated.id);
+    const nextPaper: ExamPaper = {
+      ...currentPaper,
+      questions: currentPaper.questions.map((item) => (item.id === updated.id ? updated : item)),
+    };
+    paperRef.current = nextPaper;
+    setPaper(nextPaper);
+    const payload: QueuedAnswer = {
+      questionId: updated.id,
+      optionId: updated.selected,
+      answerText: updated.answer_text,
+      marked: updated.marked,
+      clientSavedAt: new Date().toISOString(),
+    };
+    setSaveLabel("Saving...");
+    try {
+      const { error } = await supabase.rpc("save_answer", {
+        _attempt: currentPaper.attempt.id,
+        _question: payload.questionId,
+        _option: payload.optionId as unknown as string,
+        _answer_text: payload.answerText as unknown as string,
+        _marked: payload.marked,
+        _client_saved_at: payload.clientSavedAt,
+      });
+      if (error) throw error;
+      setSaveLabel("Saved");
+    } catch {
+      const key = `proctoai_offline_${currentPaper.attempt.id}`;
+      const existing = JSON.parse(localStorage.getItem(key) || "[]") as QueuedAnswer[];
+      const next = [...existing.filter((x) => x.questionId !== payload.questionId), payload];
+      localStorage.setItem(key, JSON.stringify(next));
+      setSaveLabel("Cached Offline");
+    }
+  }, []);
+
+  const flushDirtyShortAnswers = useCallback(async () => {
+    if (shortSaveTimerRef.current !== null) {
+      window.clearTimeout(shortSaveTimerRef.current);
+      shortSaveTimerRef.current = null;
+    }
+    const currentPaper = paperRef.current;
+    if (!currentPaper || dirtyShortIdsRef.current.size === 0) return;
+    const ids = Array.from(dirtyShortIdsRef.current);
+    dirtyShortIdsRef.current.clear();
+    for (const qid of ids) {
+      const q = paperRef.current?.questions.find((item) => item.id === qid);
+      if (q) {
+        await persistAnswer(q);
+      }
+    }
+  }, [persistAnswer]);
+
   const handleSubmitExam = useCallback(
     async (auto = false) => {
-      if (!paper) return;
+      const currentPaper = paperRef.current;
+      if (!currentPaper) return;
       setSubmitting(true);
       try {
-        await flushOfflineQueue(paper.attempt.id);
-        const { data: res, error } = await supabase.rpc("submit_attempt", { _attempt: paper.attempt.id });
+        await flushDirtyShortAnswers();
+        await flushOfflineQueue(currentPaper.attempt.id);
+        const { data: res, error } = await supabase.rpc("submit_attempt", { _attempt: currentPaper.attempt.id });
         if (error) {
           toast.error(formatFriendlyError(error, "Could not submit your exam. Please try again."));
           return;
@@ -403,13 +477,14 @@ function OnlineExamPage() {
         setSubmitting(false);
       }
     },
-    [flushOfflineQueue, paper, stopCamera],
+    [flushDirtyShortAnswers, flushOfflineQueue, stopCamera],
   );
 
   // Server-synced countdown timer & 30s re-sync (FR-29)
+  const attemptDeadlineAt = paper?.attempt.deadline_at ?? null;
   useEffect(() => {
-    if (phase !== "active" || !paper) return;
-    const deadlineMs = new Date(paper.attempt.deadline_at).getTime();
+    if (phase !== "active" || !attemptDeadlineAt) return;
+    const deadlineMs = new Date(attemptDeadlineAt).getTime();
     const tick = setInterval(() => {
       const left = Math.max(0, Math.floor((deadlineMs - (Date.now() + serverOffsetMsRef.current)) / 1000));
       setRemainingSec(left);
@@ -428,7 +503,7 @@ function OnlineExamPage() {
       clearInterval(tick);
       clearInterval(resync);
     };
-  }, [handleSubmitExam, paper, phase]);
+  }, [attemptDeadlineAt, handleSubmitExam, phase]);
 
   // Browser monitoring, continuous fullscreen enforcement & lockdown listeners (FR-30, FR-31, FR-39..FR-41)
   useEffect(() => {
@@ -795,44 +870,6 @@ function OnlineExamPage() {
     };
   }, [cameraState, emitEvent, paper, phase]);
 
-  async function persistAnswer(updated: ExamPaperQuestion) {
-    if (!paper) return;
-    setPaper((prev) =>
-      prev
-        ? {
-            ...prev,
-            questions: prev.questions.map((item) => (item.id === updated.id ? updated : item)),
-          }
-        : prev,
-    );
-    const payload: QueuedAnswer = {
-      questionId: updated.id,
-      optionId: updated.selected,
-      answerText: updated.answer_text,
-      marked: updated.marked,
-      clientSavedAt: new Date().toISOString(),
-    };
-    setSaveLabel("Saving...");
-    try {
-      const { error } = await supabase.rpc("save_answer", {
-        _attempt: paper.attempt.id,
-        _question: payload.questionId,
-        _option: payload.optionId as unknown as string,
-        _answer_text: payload.answerText as unknown as string,
-        _marked: payload.marked,
-        _client_saved_at: payload.clientSavedAt,
-      });
-      if (error) throw error;
-      setSaveLabel("Saved");
-    } catch {
-      const key = `proctoai_offline_${paper.attempt.id}`;
-      const existing = JSON.parse(localStorage.getItem(key) || "[]") as QueuedAnswer[];
-      const next = [...existing.filter((x) => x.questionId !== payload.questionId), payload];
-      localStorage.setItem(key, JSON.stringify(next));
-      setSaveLabel("Cached Offline");
-    }
-  }
-
   async function handleWithdrawCamera() {
     if (!paper) return;
     stopCamera();
@@ -1068,16 +1105,30 @@ function OnlineExamPage() {
                     value={current.answer_text ?? ""}
                     onChange={(e) => {
                       const val = e.target.value;
-                      setPaper((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              questions: prev.questions.map((x) => (x.id === current.id ? { ...x, answer_text: val } : x)),
-                            }
-                          : prev,
-                      );
+                      const qId = current.id;
+                      dirtyShortIdsRef.current.add(qId);
+                      setPaper((prev) => {
+                        if (!prev) return prev;
+                        const next = {
+                          ...prev,
+                          questions: prev.questions.map((x) => (x.id === qId ? { ...x, answer_text: val } : x)),
+                        };
+                        paperRef.current = next;
+                        return next;
+                      });
+                      if (shortSaveTimerRef.current !== null) {
+                        window.clearTimeout(shortSaveTimerRef.current);
+                      }
+                      shortSaveTimerRef.current = window.setTimeout(() => {
+                        shortSaveTimerRef.current = null;
+                        const latest = paperRef.current?.questions.find((x) => x.id === qId);
+                        if (latest) void persistAnswer(latest);
+                      }, 700);
                     }}
-                    onBlur={() => void persistAnswer(current)}
+                    onBlur={() => {
+                      const latest = paperRef.current?.questions.find((x) => x.id === current.id) ?? current;
+                      void persistAnswer(latest);
+                    }}
                     placeholder="Type your response here. Answers auto-save automatically..."
                   />
                   <p className="text-xs text-muted-foreground">Short answers are reviewed and graded by your teacher.</p>
@@ -1126,11 +1177,23 @@ function OnlineExamPage() {
 
           <div className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
             <div className="flex gap-2">
-              <Button variant="outline" disabled={qIdx === 0} onClick={() => setQIdx((i) => Math.max(0, i - 1))}>Previous</Button>
+              <Button
+                variant="outline"
+                disabled={qIdx === 0}
+                onClick={() => {
+                  void flushDirtyShortAnswers();
+                  setQIdx((i) => Math.max(0, i - 1));
+                }}
+              >
+                Previous
+              </Button>
               <Button
                 variant="outline"
                 disabled={!paper || qIdx >= paper.questions.length - 1}
-                onClick={() => setQIdx((i) => i + 1)}
+                onClick={() => {
+                  void flushDirtyShortAnswers();
+                  setQIdx((i) => i + 1);
+                }}
               >
                 Next
               </Button>
@@ -1147,7 +1210,14 @@ function OnlineExamPage() {
                   Save Answer
                 </Button>
               )}
-              <Button onClick={() => setConfirmSubmit(true)}>Submit Exam</Button>
+              <Button
+                onClick={() => {
+                  void flushDirtyShortAnswers();
+                  setConfirmSubmit(true);
+                }}
+              >
+                Submit Exam
+              </Button>
             </div>
           </div>
         </div>
@@ -1217,7 +1287,10 @@ function OnlineExamPage() {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setQIdx(idx)}
+                    onClick={() => {
+                      void flushDirtyShortAnswers();
+                      setQIdx(idx);
+                    }}
                     className={cn(
                       "h-9 rounded-lg border text-xs font-semibold tnum transition-colors",
                       isCur

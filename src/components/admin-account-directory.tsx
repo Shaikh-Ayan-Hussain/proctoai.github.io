@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AdminUserActions } from "@/components/admin-user-actions";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { StatusPill } from "@/components/proctoai-brand";
 import { supabase } from "@/integrations/supabase/client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
@@ -32,6 +33,8 @@ export function AdminAccountDirectory() {
   const [code, setCode] = useState("");
   const [department, setDepartment] = useState("");
   const [busy, setBusy] = useState(false);
+  const [statusTarget, setStatusTarget] = useState<{ id: string; role: UserRole; nextStatus: "active" | "inactive"; name: string } | null>(null);
+  const [statusBusy, setStatusBusy] = useState(false);
 
   const { data: users = [], isPending, error } = useQuery({
     queryKey: ["admin", "account-directory"],
@@ -186,23 +189,14 @@ export function AdminAccountDirectory() {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={async () => {
-                          if (!window.confirm(`${u.status === "active" ? "Deactivate" : "Activate"} this account? Existing exam records will be kept.`)) return;
-                          try {
-                            await access({
-                              data: {
-                                targetUserId: u.id,
-                                role: u.role,
-                                status: u.status === "active" ? "inactive" : "active",
-                              },
-                            });
-                            toast.success("Account status updated.");
-                            await client.invalidateQueries({ queryKey: ["admin"] });
-                            await client.invalidateQueries({ queryKey: ["staff"] });
-                          } catch (err) {
-                            toast.error(formatFriendlyError(err, "Could not update account status."));
-                          }
-                        }}
+                        onClick={() =>
+                          setStatusTarget({
+                            id: u.id,
+                            role: u.role,
+                            nextStatus: u.status === "active" ? "inactive" : "active",
+                            name: u.full_name,
+                          })
+                        }
                       >
                         {u.status === "active" ? "Deactivate" : "Activate"}
                       </Button>
@@ -293,6 +287,37 @@ export function AdminAccountDirectory() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(statusTarget)}
+        onOpenChange={(v) => !v && setStatusTarget(null)}
+        title={`${statusTarget?.nextStatus === "inactive" ? "Deactivate" : "Activate"} Account?`}
+        description={`${statusTarget?.nextStatus === "inactive" ? "Deactivate" : "Activate"} ${statusTarget?.name ?? "this user"}'s account? Existing exam records will be kept.`}
+        confirmLabel={statusTarget?.nextStatus === "inactive" ? "Deactivate" : "Activate"}
+        destructive={statusTarget?.nextStatus === "inactive"}
+        busy={statusBusy}
+        onConfirm={async () => {
+          if (!statusTarget) return;
+          setStatusBusy(true);
+          try {
+            await access({
+              data: {
+                targetUserId: statusTarget.id,
+                role: statusTarget.role,
+                status: statusTarget.nextStatus,
+              },
+            });
+            toast.success("Account status updated.");
+            setStatusTarget(null);
+            await client.invalidateQueries({ queryKey: ["admin"] });
+            await client.invalidateQueries({ queryKey: ["staff"] });
+          } catch (err) {
+            toast.error(formatFriendlyError(err, "Could not update account status."));
+          } finally {
+            setStatusBusy(false);
+          }
+        }}
+      />
     </div>
   );
 }

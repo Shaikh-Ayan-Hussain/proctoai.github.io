@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { formatFriendlyError } from "@/lib/friendly-errors";
 
 export function staffWorkspaceQuery(userId: string, isAdmin: boolean) {
   return queryOptions({
@@ -28,7 +29,7 @@ export function staffWorkspaceQuery(userId: string, isAdmin: boolean) {
         ]);
 
       for (const res of [coursesRes, examsRes, questionsRes, attemptsRes, eventsRes, resultsRes, decisionsRes, appealsRes, enrollRes, evidenceRes, aiRes, profilesRes, userRolesRes]) {
-        if (res.error) throw new Error(res.error.message);
+        if (res.error) throw new Error(formatFriendlyError(res.error, "Could not load workspace data."));
       }
       const courses = coursesRes.data ?? [];
       const courseIds = new Set(courses.map((c) => c.id));

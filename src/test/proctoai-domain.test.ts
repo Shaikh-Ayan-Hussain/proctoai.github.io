@@ -128,6 +128,8 @@ describe("ProctoAI domain rules", () => {
   it("maps student and staff attempt statuses cleanly (Test Attempting -> Attempted -> Graded/Published)", () => {
     expect(getDisplayAttemptStatus("InProgress", { forStudent: true })).toBe("Test Attempting");
     expect(getDisplayAttemptStatus("Flagged", { submittedAt: null, forStudent: true })).toBe("Test Attempting");
+    expect(getDisplayAttemptStatus("Flagged", { submittedAt: "2026-10-25T10:00:00Z", forStudent: true })).toBe("Attempted");
+    expect(getDisplayAttemptStatus("Flagged", { submittedAt: "2026-10-25T10:00:00Z", forStudent: false })).toBe("Flagged");
     expect(getDisplayAttemptStatus("Submitted", { forStudent: true })).toBe("Attempted");
     expect(getDisplayAttemptStatus("PendingManualGrading", { forStudent: true })).toBe("Attempted");
     expect(getDisplayAttemptStatus("Graded", { isPublished: false, forStudent: true })).toBe("Attempted");

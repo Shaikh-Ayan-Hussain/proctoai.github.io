@@ -14,6 +14,7 @@ import {
   parseAuthCallbackUrl,
   toVerificationOtpType,
 } from "@/lib/auth-email-helpers";
+import { hasSupabaseClientConfig } from "@/lib/friendly-errors";
 import { toast } from "sonner";
 
 const searchSchema = z.object({
@@ -76,6 +77,11 @@ function VerifyEmailPage() {
     );
     if (!hasCallback) {
       setStatus("resend");
+      return;
+    }
+    if (!hasSupabaseClientConfig()) {
+      setErrorMsg("Database connection is not set up yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in your environment settings.");
+      setStatus("error");
       return;
     }
 
@@ -168,6 +174,10 @@ function VerifyEmailPage() {
     const target = normalizeEmail(resendEmail);
     if (!isValidEmail(target)) {
       setErrorMsg("Enter a valid email address.");
+      return;
+    }
+    if (!hasSupabaseClientConfig()) {
+      setErrorMsg("Database connection is not set up yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in your environment settings.");
       return;
     }
     setSending(true);

@@ -4,7 +4,7 @@
 export const DEMO_USERS = {
   student: { name: "Alex Johnson", code: "STU-1024", email: "alex.johnson@apex.edu", department: "Computer Science", semester: "Semester 6" },
   teacher: { name: "Dr. Sarah Williams", code: "TCH-204", email: "sarah.williams@apex.edu", department: "School of Computing" },
-  admin: { name: "Dr. Eleanor Vance", code: "ADM-001", email: "eleanor.vance@apex.edu", department: "Academic Governance" },
+  admin: { name: "Dr. Eleanor Vance", code: "ADM-001", email: "eleanor.vance@apex.edu", department: "School Administration" },
 };
 
 export const DEMO_EXAMS = [

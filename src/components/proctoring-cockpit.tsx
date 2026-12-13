@@ -72,8 +72,10 @@ export function ProctoringCockpit({
   const decisionMap = new Map(decisions.map((d) => [d.attempt_id, d]));
   const aiMap = new Map(aiPredictions.map((p) => [p.event_id, p]));
 
-  const activeSessions = attempts.filter((a) => a.status === "InProgress" || a.status === "Flagged");
-  const completedSessions = attempts.filter((a) => !["NotStarted", "InProgress", "Flagged"].includes(a.status));
+  const activeSessions = attempts.filter((a) => (a.status === "InProgress" || a.status === "Flagged") && !a.submitted_at);
+  const completedSessions = attempts.filter(
+    (a) => a.status !== "NotStarted" && (Boolean(a.submitted_at) || !["InProgress", "Flagged"].includes(a.status)),
+  );
   const pendingAlerts = events.filter((e) => e.review_status === "pending");
 
   const filteredAttempts = attempts.filter((a) => {

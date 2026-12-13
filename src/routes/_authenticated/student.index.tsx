@@ -29,7 +29,9 @@ function StudentDashboard() {
   const firstName = profile.full_name.split(" ")[0] || "Student";
   const available = (data?.exams ?? []).filter((e) => e.windowState === "available" || e.windowState === "in_progress");
   const upcoming = (data?.exams ?? []).filter((e) => e.windowState === "upcoming");
-  const completed = (data?.history ?? []).filter((h) => !["NotStarted", "InProgress", "Flagged"].includes(h.status));
+  const completed = (data?.history ?? []).filter(
+    (h) => h.status !== "NotStarted" && (Boolean(h.submitted_at) || !["InProgress", "Flagged"].includes(h.status)),
+  );
   const published = data?.publishedResults ?? [];
   const notifications = data?.notifications ?? [];
 

@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, FilePlus2, Send, Trash2, Pencil } from "lucide-react";
 import { format } from "date-fns";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { StatusPill } from "@/components/proctoai-brand";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -19,6 +20,8 @@ export function StaffExamManager() {
   const { data } = useQuery(staffWorkspaceQuery(profile.id, profile.role === "admin"));
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const exams = (data?.exams ?? []).filter(
     (ex) => (!search || ex.title.toLowerCase().includes(search.toLowerCase())) && (status === "all" || ex.status === status),
   );
@@ -45,19 +48,25 @@ export function StaffExamManager() {
     queryClient.invalidateQueries({ queryKey: ["staff"] });
   }
 
-  async function handleDelete(examId: string) {
-    if (!window.confirm("Delete this exam? Exams that students already started cannot be deleted.")) return;
-    const { error } = await supabase.from("exams").delete().eq("id", examId);
-    if (error) {
-      toast.error(
-        error.code === "23503"
-          ? "Students have already attempted this exam, so it cannot be deleted."
-          : formatFriendlyError(error, "Could not delete this exam."),
-      );
-      return;
+  async function handleConfirmDelete() {
+    if (!deleteTargetId) return;
+    setDeleting(true);
+    try {
+      const { error } = await supabase.from("exams").delete().eq("id", deleteTargetId);
+      if (error) {
+        toast.error(
+          error.code === "23503"
+            ? "Students have already attempted this exam, so it cannot be deleted."
+            : formatFriendlyError(error, "Could not delete this exam."),
+        );
+        return;
+      }
+      toast.success("Exam deleted.");
+      setDeleteTargetId(null);
+      queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } finally {
+      setDeleting(false);
     }
-    toast.success("Exam deleted.");
-    queryClient.invalidateQueries({ queryKey: ["staff"] });
   }
 
   return (
@@ -169,7 +178,7 @@ export function StaffExamManager() {
                         <Button size="icon" variant="ghost" aria-label="Copy exam" onClick={() => void handleDuplicate(ex)}>
                           <Copy className="h-4 w-4" />
                         </Button>
-                        <Button size="icon" variant="ghost" aria-label="Delete exam" onClick={() => void handleDelete(ex.id)}>
+                        <Button size="icon" variant="ghost" aria-label="Delete exam" onClick={() => setDeleteTargetId(ex.id)}>
                           <Trash2 className="h-4 w-4 text-destructive" />
                         </Button>
                       </div>
@@ -181,6 +190,17 @@ export function StaffExamManager() {
           </tbody>
         </table>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTargetId)}
+        onOpenChange={(v) => !v && setDeleteTargetId(null)}
+        title="Delete Exam?"
+        description="Are you sure you want to delete this exam? Exams that students have already started cannot be deleted."
+        confirmLabel="Delete Exam"
+        destructive
+        busy={deleting}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { staffWorkspaceQuery } from "@/lib/teacher-queries";
@@ -41,6 +42,8 @@ export function StaffCourseManager() {
   const [bulk, setBulk] = useState("");
   const [report, setReport] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [confirmDeleteCourse, setConfirmDeleteCourse] = useState<{ id: string; label: string } | null>(null);
+  const [confirmRemoveEnrollment, setConfirmRemoveEnrollment] = useState<{ id: string; name: string } | null>(null);
 
   const refresh = () => client.invalidateQueries({ queryKey: ["staff"] });
   const selectedCourseId = course || data?.courses[0]?.id || "";
@@ -142,12 +145,11 @@ export function StaffCourseManager() {
     }
   }
 
-  async function removeCourse(id: string, label: string) {
-    if (!isAdmin) return;
-    if (!window.confirm(`Delete course ${label}? Courses that already have exams cannot be deleted.`)) return;
+  async function handleConfirmRemoveCourse() {
+    if (!isAdmin || !confirmDeleteCourse) return;
     setBusy(true);
     try {
-      const res = await supabase.from("courses").delete().eq("id", id);
+      const res = await supabase.from("courses").delete().eq("id", confirmDeleteCourse.id);
       if (res.error) {
         toast.error(
           res.error.code === "23503"
@@ -157,7 +159,8 @@ export function StaffCourseManager() {
         return;
       }
       toast.success("Course deleted.");
-      if (course === id) setCourse("");
+      if (course === confirmDeleteCourse.id) setCourse("");
+      setConfirmDeleteCourse(null);
       await refresh();
     } finally {
       setBusy(false);
@@ -267,7 +270,7 @@ export function StaffCourseManager() {
                           variant="ghost"
                           disabled={busy}
                           aria-label={`Delete ${c.course_code}`}
-                          onClick={() => void removeCourse(c.id, c.course_code)}
+                          onClick={() => setConfirmDeleteCourse({ id: c.id, label: c.course_code })}
                         >
                           <Trash2 className="h-4 w-4 text-destructive" />
                         </Button>
@@ -365,15 +368,12 @@ export function StaffCourseManager() {
                   size="icon"
                   variant="ghost"
                   aria-label={`Remove ${en.student?.full_name}`}
-                  onClick={async () => {
-                    if (!window.confirm("Remove this student from the course? Past exam attempts will stay saved.")) return;
-                    const res = await supabase.from("enrollments").delete().eq("id", en.id);
-                    if (res.error) toast.error(formatFriendlyError(res.error, "Could not remove student."));
-                    else {
-                      toast.success("Student removed from course.");
-                      await refresh();
-                    }
-                  }}
+                  onClick={() =>
+                    setConfirmRemoveEnrollment({
+                      id: en.id,
+                      name: en.student?.full_name ?? "this student",
+                    })
+                  }
                 >
                   <UserMinus className="h-4 w-4 text-destructive" />
                 </Button>
@@ -434,6 +434,43 @@ export function StaffCourseManager() {
           </DialogContent>
         </Dialog>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteCourse)}
+        onOpenChange={(v) => !v && setConfirmDeleteCourse(null)}
+        title={`Delete Course ${confirmDeleteCourse?.label ?? ""}?`}
+        description="Courses that already have exams cannot be deleted until those exams are removed."
+        confirmLabel="Delete Course"
+        destructive
+        busy={busy}
+        onConfirm={handleConfirmRemoveCourse}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmRemoveEnrollment)}
+        onOpenChange={(v) => !v && setConfirmRemoveEnrollment(null)}
+        title="Remove Student from Course?"
+        description={`Remove ${confirmRemoveEnrollment?.name ?? "this student"} from this course? Past exam attempts will stay saved.`}
+        confirmLabel="Remove Student"
+        destructive
+        busy={busy}
+        onConfirm={async () => {
+          if (!confirmRemoveEnrollment) return;
+          setBusy(true);
+          try {
+            const res = await supabase.from("enrollments").delete().eq("id", confirmRemoveEnrollment.id);
+            if (res.error) {
+              toast.error(formatFriendlyError(res.error, "Could not remove student."));
+              return;
+            }
+            toast.success("Student removed from course.");
+            setConfirmRemoveEnrollment(null);
+            await refresh();
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
     </div>
   );
 }

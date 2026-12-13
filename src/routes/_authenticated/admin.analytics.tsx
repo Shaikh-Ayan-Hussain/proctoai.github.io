@@ -36,7 +36,9 @@ function AdminAnalyticsPage() {
   const results = (data?.results ?? []).filter((r) => ids.has(r.attempt_id));
   const events = (data?.events ?? []).filter((e) => ids.has(e.attempt_id));
 
-  const completed = attempts.filter((a) => !["NotStarted", "InProgress", "Flagged"].includes(a.status)).length;
+  const completed = attempts.filter(
+    (a) => a.status !== "NotStarted" && (Boolean(a.submitted_at) || !["InProgress", "Flagged"].includes(a.status)),
+  ).length;
   const completionRate = attempts.length ? Math.round((completed / attempts.length) * 100) : 0;
   const passRate = results.length ? Math.round((results.filter((r) => r.passed).length / results.length) * 100) : 0;
   const avgScore = results.length ? Math.round(results.reduce((s, r) => s + Number(r.percentage), 0) / results.length) : 0;

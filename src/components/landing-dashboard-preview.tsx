@@ -63,7 +63,7 @@ export function LandingDashboardPreview() {
         {/* Telemetry Activity Chart */}
         <div className="mt-4 rounded-xl border border-border bg-background p-3.5">
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-xs font-semibold text-foreground">Examination Activity Telemetry</span>
+            <span className="text-xs font-semibold text-foreground">Live Exam Activity</span>
             <span className="text-[11px] text-muted-foreground">Real-time sync</span>
           </div>
           <div className="h-28 w-full">

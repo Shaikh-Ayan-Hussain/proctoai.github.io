@@ -62,7 +62,7 @@ export function studentDashboardQuery(userId: string) {
           const endMs = new Date(ex.end_time).getTime();
 
           let windowState: StudentExamItem["windowState"] = "upcoming";
-          if (latest && (latest.status === "InProgress" || latest.status === "Flagged")) {
+          if (latest && (latest.status === "InProgress" || (latest.status === "Flagged" && !latest.submitted_at))) {
             windowState = "in_progress";
           } else if (latest && !hasRetakeGrant) {
             windowState = "completed";

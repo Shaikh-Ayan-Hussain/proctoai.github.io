@@ -122,6 +122,14 @@ const PORTALS = [
   },
 ];
 
+const NAV_LINKS = [
+  { label: "Home", href: "#home" },
+  { label: "Features", href: "#features" },
+  { label: "How It Works", href: "#how-it-works" },
+  { label: "About", href: "#privacy" },
+  { label: "Contact", href: "#footer" },
+] as const;
+
 function Index() {
   const [mobileMenu, setMobileMenu] = useState(false);
 
@@ -134,13 +142,7 @@ function Index() {
             <ProctoLogo size="sm" />
           </Link>
           <nav className="hidden items-center gap-1 md:flex" aria-label="Primary navigation">
-            {[
-              { label: "Home", href: "#home" },
-              { label: "Features", href: "#features" },
-              { label: "How It Works", href: "#how-it-works" },
-              { label: "About", href: "#privacy" },
-              { label: "Contact", href: "#footer" },
-            ].map((item) => (
+            {NAV_LINKS.map((item) => (
               <a
                 key={item.label}
                 href={item.href}
@@ -170,14 +172,14 @@ function Index() {
         </div>
         {mobileMenu && (
           <div className="procto-card mx-auto mt-2 max-w-7xl space-y-2 p-4 md:hidden">
-            {["Home", "Features", "How It Works", "About", "Contact"].map((item) => (
+            {NAV_LINKS.map((item) => (
               <a
-                key={item}
-                href={`#${item.toLowerCase().replaceAll(" ", "-")}`}
+                key={item.label}
+                href={item.href}
                 onClick={() => setMobileMenu(false)}
                 className="block rounded-lg px-3 py-2 text-sm font-medium text-foreground hover:bg-accent"
               >
-                {item}
+                {item.label}
               </a>
             ))}
             <div className="flex gap-2 pt-2">
@@ -482,7 +484,7 @@ function Index() {
             </ul>
           </div>
           <div>
-            <div className="text-xs font-semibold tracking-wider uppercase text-navy-foreground/60">Governance</div>
+            <div className="text-xs font-semibold tracking-wider uppercase text-navy-foreground/60">Admin &amp; Security</div>
             <ul className="mt-3 space-y-2 text-sm text-navy-foreground/80">
               <li><a href="#privacy" className="hover:text-primary">Privacy Policy</a></li>
               <li><a href="#privacy" className="hover:text-primary">Terms of Service</a></li>

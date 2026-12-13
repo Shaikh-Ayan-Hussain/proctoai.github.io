@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { formatAuthEmailError, isValidEmail, normalizeEmail } from "@/lib/auth-email-helpers";
+import { hasSupabaseClientConfig } from "@/lib/friendly-errors";
 import { toast } from "sonner";
 
 const searchSchema = z.object({
@@ -48,6 +49,10 @@ function ForgotPasswordPage() {
     const normalized = normalizeEmail(targetEmail);
     if (!isValidEmail(normalized)) {
       setErr("Please enter a valid email address.");
+      return;
+    }
+    if (!hasSupabaseClientConfig()) {
+      setErr("Database connection is not set up yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in your environment settings.");
       return;
     }
     setLoading(true);

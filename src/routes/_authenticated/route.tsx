@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet, redirect, useRouteContext } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
+import { hasSupabaseClientConfig } from "@/lib/friendly-errors";
 import type { UserRole } from "@/lib/proctoai-domain";
 
 export interface AuthProfile {
@@ -22,6 +23,12 @@ export function useAuthProfile(): AuthProfile {
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async ({ location }) => {
+    if (!hasSupabaseClientConfig()) {
+      throw redirect({
+        to: "/login",
+        search: { redirect: location.pathname },
+      });
+    }
     const { data, error } = await supabase.auth.getUser();
     if (error || !data.user) {
       throw redirect({

@@ -250,7 +250,10 @@ export function getDisplayAttemptStatus(
   if ((status === "InProgress" || status === "Flagged") && !opts?.submittedAt) {
     return "Test Attempting";
   }
-  if (status === "Flagged") return "Flagged";
+  if (status === "Flagged") {
+    if (opts?.forStudent) return opts.isPublished ? "Graded" : "Attempted";
+    return "Flagged";
+  }
   if (status === "Submitted" || status === "PendingManualGrading") {
     return "Attempted";
   }

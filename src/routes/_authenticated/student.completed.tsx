@@ -24,7 +24,9 @@ export const Route = createFileRoute("/_authenticated/student/completed")({
 function CompletedExamsPage() {
   const profile = useAuthProfile();
   const { data } = useQuery(studentDashboardQuery(profile.id));
-  const completed = (data?.history ?? []).filter((h) => !["NotStarted", "InProgress", "Flagged"].includes(h.status));
+  const completed = (data?.history ?? []).filter(
+    (h) => h.status !== "NotStarted" && (Boolean(h.submitted_at) || !["InProgress", "Flagged"].includes(h.status)),
+  );
 
   return (
     <div className="space-y-6">

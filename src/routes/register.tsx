@@ -14,6 +14,7 @@ import {
   isValidEmail,
   normalizeEmail,
 } from "@/lib/auth-email-helpers";
+import { hasSupabaseClientConfig } from "@/lib/friendly-errors";
 import { validatePasswordPolicy } from "@/lib/proctoai-domain";
 import { toast } from "sonner";
 
@@ -82,6 +83,10 @@ function RegisterPage() {
       setErrorMsg("Please accept the Terms and Conditions and Privacy Notice.");
       return;
     }
+    if (!hasSupabaseClientConfig()) {
+      setErrorMsg("Database connection is not set up yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in your environment settings.");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -123,6 +128,10 @@ function RegisterPage() {
 
   async function handleResendVerification() {
     if (!createdEmail) return;
+    if (!hasSupabaseClientConfig()) {
+      setErrorMsg("Database connection is not set up yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in your environment settings.");
+      return;
+    }
     setErrorMsg(null);
     setResending(true);
     try {

@@ -1,3 +1,16 @@
+export function hasSupabaseClientConfig(): boolean {
+  if (typeof import.meta !== "undefined" && (import.meta.env?.["VITEST"] || import.meta.env?.MODE === "test")) {
+    return true;
+  }
+  const url =
+    (typeof import.meta !== "undefined" ? import.meta.env?.["VITE_SUPABASE_URL"] : undefined) ||
+    (typeof process !== "undefined" ? process.env["SUPABASE_URL"] : undefined);
+  const key =
+    (typeof import.meta !== "undefined" ? import.meta.env?.["VITE_SUPABASE_PUBLISHABLE_KEY"] : undefined) ||
+    (typeof process !== "undefined" ? process.env["SUPABASE_PUBLISHABLE_KEY"] : undefined);
+  return Boolean(url && key);
+}
+
 function extractRawMessage(err: unknown): string {
   if (typeof err === "string") return err;
   if (err && typeof err === "object") {
@@ -119,6 +132,11 @@ export function formatFriendlyError(err: unknown, fallback = "Something went wro
     lower.includes("fetch failed")
   ) {
     return "Could not connect to the server. Please check your internet connection and try again.";
+  }
+
+  // Missing backend environment configuration
+  if (lower.includes("missing supabase environment variable")) {
+    return "Database connection is not set up yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to your environment settings.";
   }
 
   // Never leak raw Postgres / Supabase SQL internals

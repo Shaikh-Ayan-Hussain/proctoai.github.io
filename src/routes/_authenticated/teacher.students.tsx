@@ -48,9 +48,14 @@ function TeacherStudentsPage() {
   const [enrollCourse, setEnrollCourse] = useState("");
   const [enrollStudent, setEnrollStudent] = useState("");
   const [enrolling, setEnrolling] = useState(false);
-  const [retakeTarget, setRetakeTarget] = useState<{ studentId: string; name: string } | null>(null);
+  const [retakeTarget, setRetakeTarget] = useState<{ studentId: string; name: string; courseId: string } | null>(null);
   const [retakeExam, setRetakeExam] = useState("");
   const [retakeReason, setRetakeReason] = useState("");
+  const selectedCourseId = enrollCourse || courses[0]?.id || "";
+  const enrolledInSelectedCourse = new Set(
+    enrollments.filter((en) => en.course_id === selectedCourseId).map((en) => en.student_id),
+  );
+  const retakeCourseExams = retakeTarget ? exams.filter((ex) => ex.course_id === retakeTarget.courseId) : exams;
 
   async function handleEnroll() {
     const cid = enrollCourse || courses[0]?.id;
@@ -153,6 +158,7 @@ function TeacherStudentsPage() {
                 studentProfiles.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
                     {p.full_name} ({p.user_code || p.email})
+                    {enrolledInSelectedCourse.has(p.id) ? " (Already Added)" : ""}
                   </SelectItem>
                 ))
               )}
@@ -224,7 +230,16 @@ function TeacherStudentsPage() {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => setRetakeTarget({ studentId: en.student_id, name: st?.full_name ?? "Student" })}
+                        onClick={() => {
+                          const courseExams = exams.filter((ex) => ex.course_id === en.course_id);
+                          setRetakeReason("");
+                          setRetakeExam(courseExams[0]?.id ?? "");
+                          setRetakeTarget({
+                            studentId: en.student_id,
+                            name: st?.full_name ?? "Student",
+                            courseId: en.course_id,
+                          });
+                        }}
                       >
                         <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
                         Allow Retake
@@ -251,12 +266,12 @@ function TeacherStudentsPage() {
                   <SelectValue placeholder="Choose exam" />
                 </SelectTrigger>
                 <SelectContent>
-                  {exams.length === 0 ? (
+                  {retakeCourseExams.length === 0 ? (
                     <SelectItem value="__empty_exams" disabled>
-                      No exams created yet
+                      No exams created for this course yet
                     </SelectItem>
                   ) : (
-                    exams.map((ex) => (
+                    retakeCourseExams.map((ex) => (
                       <SelectItem key={ex.id} value={ex.id}>
                         {ex.title}
                       </SelectItem>
