@@ -39,7 +39,7 @@ export const DEFAULT_RISK_CONFIG: RiskConfig = {
     CAMERA_DENIED: { w: 15, c: 1 },
     NO_FACE_DETECTED: { w: 10, c: 5 },
     CAMERA_LOST: { w: 10, c: 3 },
-    FULLSCREEN_EXIT: { w: 8, c: 4 },
+    FULLSCREEN_EXIT: { w: 12, c: 5 },
     TAB_SWITCH: { w: 5, c: 6 },
     CLIPBOARD_ATTEMPT: { w: 3, c: 5 },
     WINDOW_BLUR: { w: 2, c: 5 },
@@ -237,25 +237,57 @@ export function canSubmitAppeal(params: {
   return { allowed: true };
 }
 
+export function getDisplayAttemptStatus(
+  status: string,
+  opts?: {
+    submittedAt?: string | null;
+    isPublished?: boolean;
+    forStudent?: boolean;
+  },
+): string {
+  const activeStatuses = ["NotStarted", "InProgress", "Flagged"];
+  if (status === "NotStarted") return "Not Started";
+  if ((status === "InProgress" || status === "Flagged") && !opts?.submittedAt) {
+    return "Test Attempting";
+  }
+  if (status === "Flagged") return "Flagged";
+  if (status === "Submitted" || status === "PendingManualGrading") {
+    return "Attempted";
+  }
+  if (status === "Graded") {
+    if (opts?.forStudent && !opts.isPublished) return "Attempted";
+    return "Graded";
+  }
+  if (status === "Reviewed") {
+    if (opts?.forStudent && !opts.isPublished) return "Attempted";
+    return "Reviewed";
+  }
+  if (status === "Published") {
+    return opts?.forStudent ? "Graded" : "Published";
+  }
+  if (activeStatuses.includes(status)) return "Test Attempting";
+  return status;
+}
+
 export function formatEventLabel(eventType: string): string {
   const map: Record<string, string> = {
-    TAB_SWITCH: "Tab Switch Detected",
-    WINDOW_BLUR: "Window Focus Lost",
-    WINDOW_FOCUS: "Window Focus Restored",
-    FULLSCREEN_EXIT: "Fullscreen Exited",
-    FULLSCREEN_ENTER: "Fullscreen Entered",
-    NO_FACE_DETECTED: "No Face Detected",
-    MULTIPLE_FACES_DETECTED: "Multiple Faces Detected",
-    CAMERA_LOST: "Camera Feed Interrupted",
-    CAMERA_RESTORED: "Camera Feed Restored",
-    CAMERA_DENIED: "Camera Permission Denied",
-    BASELINE_CAPTURED: "Baseline Frame Captured",
-    BASELINE_FAILED: "Baseline Framing Failed",
-    CLIPBOARD_ATTEMPT: "Clipboard / Shortcut Blocked",
-    ATTEMPT_RESUMED: "Session Resumed",
-    CONNECTION_LOST: "Network Disconnected",
-    CONNECTION_RESTORED: "Network Reconnected",
-    AI_UNAVAILABLE: "AI Fallback Mode Active",
+    TAB_SWITCH: "Switched Browser Tab",
+    WINDOW_BLUR: "Left Exam Window",
+    WINDOW_FOCUS: "Returned to Exam Window",
+    FULLSCREEN_EXIT: "Exited Fullscreen",
+    FULLSCREEN_ENTER: "Entered Fullscreen",
+    NO_FACE_DETECTED: "Face Not Visible",
+    MULTIPLE_FACES_DETECTED: "More Than One Face Detected",
+    CAMERA_LOST: "Camera Turned Off / Blocked",
+    CAMERA_RESTORED: "Camera Working Again",
+    CAMERA_DENIED: "Camera Permission Not Allowed",
+    BASELINE_CAPTURED: "Starting Photo Saved",
+    BASELINE_FAILED: "Camera Check Failed",
+    CLIPBOARD_ATTEMPT: "Copy or Paste Blocked",
+    ATTEMPT_RESUMED: "Exam Continued",
+    CONNECTION_LOST: "Internet Disconnected",
+    CONNECTION_RESTORED: "Internet Connected Again",
+    AI_UNAVAILABLE: "Basic Monitoring Active",
   };
   return map[eventType] ?? eventType.replaceAll("_", " ");
 }

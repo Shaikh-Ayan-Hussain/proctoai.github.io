@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
+import { formatFriendlyError } from "@/lib/friendly-errors";
+import { getDisplayAttemptStatus } from "@/lib/proctoai-domain";
 import { staffWorkspaceQuery } from "@/lib/teacher-queries";
 import { useAuthProfile } from "@/routes/_authenticated/route";
 import { toast } from "sonner";
@@ -17,7 +19,7 @@ export const Route = createFileRoute("/_authenticated/teacher/students")({
   head: () => ({
     meta: [
       { title: "Assigned Students — ProctoAI" },
-      { name: "description", content: "Manage enrolled students, view exam status, and grant controlled retakes." },
+      { name: "description", content: "Add students to your courses, check exam progress, and allow exam retakes." },
       { property: "og:title", content: "Assigned Students — ProctoAI" },
       { property: "og:description", content: "Course enrollment and retake management." },
       { property: "og:type", content: "website" },
@@ -53,17 +55,17 @@ function TeacherStudentsPage() {
   async function handleEnroll() {
     const cid = enrollCourse || courses[0]?.id;
     if (!cid || !enrollStudent || enrollStudent.startsWith("__")) {
-      toast.error("Select course and student");
+      toast.error("Please select both a course and a student.");
       return;
     }
     setEnrolling(true);
     try {
       const { error: enrollErr } = await supabase.from("enrollments").insert({ course_id: cid, student_id: enrollStudent });
       if (enrollErr) {
-        toast.error(enrollErr.code === "23505" ? "Student is already enrolled in this course" : enrollErr.message);
+        toast.error(formatFriendlyError(enrollErr, "Could not add this student to the course."));
         return;
       }
-      toast.success("Student enrolled");
+      toast.success("Student added to course.");
       setEnrollStudent("");
       queryClient.invalidateQueries({ queryKey: ["staff"] });
     } finally {
@@ -73,7 +75,7 @@ function TeacherStudentsPage() {
 
   async function handleGrantRetake() {
     if (!retakeTarget || !retakeExam || retakeReason.trim().length < 3) {
-      toast.error("Select an exam and provide a retake reason.");
+      toast.error("Please pick an exam and write a short reason for the retake.");
       return;
     }
     const { error: retakeErr } = await supabase.rpc("grant_retake", {
@@ -81,8 +83,11 @@ function TeacherStudentsPage() {
       _student: retakeTarget.studentId,
       _reason: retakeReason.trim(),
     });
-    if (retakeErr) { toast.error(retakeErr.message); return; }
-    toast.success("Retake granted");
+    if (retakeErr) {
+      toast.error(formatFriendlyError(retakeErr, "Could not allow retake."));
+      return;
+    }
+    toast.success("Retake allowed for this student.");
     setRetakeTarget(null);
     setRetakeReason("");
     queryClient.invalidateQueries({ queryKey: ["staff"] });
@@ -94,12 +99,12 @@ function TeacherStudentsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Assigned Students</h1>
-        <p className="text-sm text-muted-foreground">Enroll students into your courses and grant authorized exam retakes.</p>
+        <p className="text-sm text-muted-foreground">Add students to your courses or allow a student to retake an exam.</p>
       </div>
 
       {error && (
         <div role="alert" className="rounded-lg border border-destructive/30 bg-danger-soft px-4 py-3 text-sm text-destructive">
-          {error.message}
+          {formatFriendlyError(error, "Could not load student list.")}
         </div>
       )}
 
@@ -107,14 +112,24 @@ function TeacherStudentsPage() {
         <div className="space-y-1">
           <Label>Course</Label>
           <Select value={enrollCourse || courses[0]?.id || ""} onValueChange={setEnrollCourse}>
-            <SelectTrigger className="w-56"><SelectValue placeholder="Select course" /></SelectTrigger>
+            <SelectTrigger className="w-56">
+              <SelectValue placeholder="Choose course" />
+            </SelectTrigger>
             <SelectContent>
               {isPending ? (
-                <SelectItem value="__loading_courses" disabled>Loading courses...</SelectItem>
+                <SelectItem value="__loading_courses" disabled>
+                  Loading courses...
+                </SelectItem>
               ) : courses.length === 0 ? (
-                <SelectItem value="__empty_courses" disabled>No courses available</SelectItem>
+                <SelectItem value="__empty_courses" disabled>
+                  No courses assigned yet
+                </SelectItem>
               ) : (
-                courses.map((c) => <SelectItem key={c.id} value={c.id}>{c.course_code} — {c.course_name}</SelectItem>)
+                courses.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.course_code} — {c.course_name}
+                  </SelectItem>
+                ))
               )}
             </SelectContent>
           </Select>
@@ -122,12 +137,18 @@ function TeacherStudentsPage() {
         <div className="space-y-1">
           <Label>Student</Label>
           <Select value={enrollStudent} onValueChange={setEnrollStudent}>
-            <SelectTrigger className="w-64"><SelectValue placeholder="Choose student" /></SelectTrigger>
+            <SelectTrigger className="w-64">
+              <SelectValue placeholder="Choose student" />
+            </SelectTrigger>
             <SelectContent>
               {isPending ? (
-                <SelectItem value="__loading_students" disabled>Loading students...</SelectItem>
+                <SelectItem value="__loading_students" disabled>
+                  Loading students...
+                </SelectItem>
               ) : studentProfiles.length === 0 ? (
-                <SelectItem value="__empty_students" disabled>No active student accounts found</SelectItem>
+                <SelectItem value="__empty_students" disabled>
+                  No active student accounts found
+                </SelectItem>
               ) : (
                 studentProfiles.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
@@ -138,8 +159,9 @@ function TeacherStudentsPage() {
             </SelectContent>
           </Select>
         </div>
-        <Button onClick={handleEnroll} disabled={enrolling || isPending}>
-          <UserPlus className="mr-1.5 h-4 w-4" />{enrolling ? "Enrolling..." : "Enroll Student"}
+        <Button onClick={handleEnroll} disabled={enrolling || isPending || courses.length === 0}>
+          <UserPlus className="mr-1.5 h-4 w-4" />
+          {enrolling ? "Adding..." : "Enroll Student"}
         </Button>
       </div>
 
@@ -156,24 +178,56 @@ function TeacherStudentsPage() {
           </thead>
           <tbody className="divide-y divide-border">
             {isPending ? (
-              <tr><td colSpan={5} className="px-5 py-10 text-center text-muted-foreground">Loading enrolled students...</td></tr>
+              <tr>
+                <td colSpan={5} className="px-5 py-10 text-center text-muted-foreground">
+                  Loading students...
+                </td>
+              </tr>
             ) : enrollments.length === 0 ? (
-              <tr><td colSpan={5} className="px-5 py-10 text-center text-muted-foreground">No enrolled students yet.</td></tr>
+              <tr>
+                <td colSpan={5} className="px-5 py-10 text-center text-muted-foreground">
+                  No students added to your courses yet.
+                </td>
+              </tr>
             ) : (
               enrollments.map((en) => {
                 const st = en.student as unknown as { id: string; full_name: string; email: string; user_code: string | null } | null;
-                const stAttempts = attempts.filter((a) => a.student_id === en.student_id && exams.some((ex) => ex.id === a.exam_id && ex.course_id === en.course_id));
+                const stAttempts = attempts.filter(
+                  (a) => a.student_id === en.student_id && exams.some((ex) => ex.id === a.exam_id && ex.course_id === en.course_id),
+                );
                 const latest = stAttempts[0];
                 const c = courseMap.get(en.course_id);
                 return (
                   <tr key={en.id}>
-                    <td className="px-5 py-3.5 font-semibold">{st?.full_name ?? "Student"}<div className="text-xs font-normal text-muted-foreground">{st?.user_code ?? st?.email}</div></td>
-                    <td className="px-5 py-3.5 text-muted-foreground">{c?.course_code} — {c?.course_name}</td>
+                    <td className="px-5 py-3.5 font-semibold">
+                      {st?.full_name ?? "Student"}
+                      <div className="text-xs font-normal text-muted-foreground">{st?.user_code ?? st?.email}</div>
+                    </td>
+                    <td className="px-5 py-3.5 text-muted-foreground">
+                      {c?.course_code} — {c?.course_name}
+                    </td>
                     <td className="px-5 py-3.5 tnum">{stAttempts.length}</td>
-                    <td className="px-5 py-3.5">{latest ? <StatusPill status={latest.status} /> : <span className="text-xs text-muted-foreground">Not attempted</span>}</td>
+                    <td className="px-5 py-3.5">
+                      {latest ? (
+                        <StatusPill
+                          status={getDisplayAttemptStatus(latest.status, {
+                            submittedAt: latest.submitted_at,
+                            isPublished: latest.status === "Published",
+                            forStudent: false,
+                          })}
+                        />
+                      ) : (
+                        <span className="text-xs text-muted-foreground">Not started</span>
+                      )}
+                    </td>
                     <td className="px-5 py-3.5 text-right">
-                      <Button size="sm" variant="outline" onClick={() => setRetakeTarget({ studentId: en.student_id, name: st?.full_name ?? "Student" })}>
-                        <RotateCcw className="mr-1.5 h-3.5 w-3.5" />Grant Retake
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setRetakeTarget({ studentId: en.student_id, name: st?.full_name ?? "Student" })}
+                      >
+                        <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                        Allow Retake
                       </Button>
                     </td>
                   </tr>
@@ -186,28 +240,44 @@ function TeacherStudentsPage() {
 
       <Dialog open={Boolean(retakeTarget)} onOpenChange={(o) => !o && setRetakeTarget(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Grant Exam Retake — {retakeTarget?.name}</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Allow Exam Retake — {retakeTarget?.name}</DialogTitle>
+          </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label>Examination</Label>
+              <Label>Exam</Label>
               <Select value={retakeExam} onValueChange={setRetakeExam}>
-                <SelectTrigger><SelectValue placeholder="Choose examination" /></SelectTrigger>
+                <SelectTrigger>
+                  <SelectValue placeholder="Choose exam" />
+                </SelectTrigger>
                 <SelectContent>
                   {exams.length === 0 ? (
-                    <SelectItem value="__empty_exams" disabled>No examinations created yet</SelectItem>
+                    <SelectItem value="__empty_exams" disabled>
+                      No exams created yet
+                    </SelectItem>
                   ) : (
-                    exams.map((ex) => <SelectItem key={ex.id} value={ex.id}>{ex.title}</SelectItem>)
+                    exams.map((ex) => (
+                      <SelectItem key={ex.id} value={ex.id}>
+                        {ex.title}
+                      </SelectItem>
+                    ))
                   )}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Recorded Reason (Audit Logged)</Label>
-              <Input value={retakeReason} onChange={(e) => setRetakeReason(e.target.value)} placeholder="Verified power outage during attempt #1" />
+              <Label>Reason for Retake</Label>
+              <Input
+                value={retakeReason}
+                onChange={(e) => setRetakeReason(e.target.value)}
+                placeholder="Example: Student lost internet connection"
+              />
             </div>
             <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setRetakeTarget(null)}>Cancel</Button>
-              <Button onClick={handleGrantRetake}>Grant Retake</Button>
+              <Button variant="outline" onClick={() => setRetakeTarget(null)}>
+                Cancel
+              </Button>
+              <Button onClick={handleGrantRetake}>Allow Retake</Button>
             </div>
           </div>
         </DialogContent>

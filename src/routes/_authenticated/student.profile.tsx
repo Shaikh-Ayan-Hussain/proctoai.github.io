@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import { formatFriendlyError } from "@/lib/friendly-errors";
 import { validatePasswordPolicy } from "@/lib/proctoai-domain";
 import { useAuthProfile } from "@/routes/_authenticated/route";
 import { toast } from "sonner";
@@ -43,10 +44,10 @@ function StudentProfilePage() {
         .update({ full_name: fullName.trim(), department: department.trim(), semester: semester.trim() })
         .eq("id", profile.id);
       if (error) {
-        toast.error(error.message);
+        toast.error(formatFriendlyError(error, "Could not update your profile."));
         return;
       }
-      toast.success("Profile updated");
+      toast.success("Profile saved.");
       router.invalidate();
     } finally {
       setSaving(false);
@@ -57,23 +58,23 @@ function StudentProfilePage() {
     e.preventDefault();
     const check = validatePasswordPolicy(newPassword);
     if (!check.valid) {
-      toast.error(check.reason ?? "Invalid password");
+      toast.error(check.reason ?? "Please choose a stronger password.");
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast.error("Passwords do not match");
+      toast.error("Passwords do not match.");
       return;
     }
     setUpdatingPw(true);
     try {
       const { error } = await supabase.auth.updateUser({ password: newPassword });
       if (error) {
-        toast.error(error.message);
+        toast.error(formatFriendlyError(error, "Could not update your password."));
         return;
       }
       setNewPassword("");
       setConfirmPassword("");
-      toast.success("Password changed");
+      toast.success("Password updated.");
     } finally {
       setUpdatingPw(false);
     }
@@ -83,7 +84,7 @@ function StudentProfilePage() {
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">My Profile</h1>
-        <p className="text-sm text-muted-foreground">View and update your institutional details and security settings.</p>
+        <p className="text-sm text-muted-foreground">Update your personal details or change your password.</p>
       </div>
 
       <form onSubmit={handleProfileSave} className="procto-card space-y-4 p-6">

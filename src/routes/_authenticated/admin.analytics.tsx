@@ -4,16 +4,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { formatEventLabel } from "@/lib/proctoai-domain";
 import { staffWorkspaceQuery } from "@/lib/teacher-queries";
 import { useAuthProfile } from "@/routes/_authenticated/route";
 
 export const Route = createFileRoute("/_authenticated/admin/analytics")({
   head: () => ({
     meta: [
-      { title: "Institution Analytics — ProctoAI Admin" },
-      { name: "description", content: "Exam participation, completion rates, grade distribution, and alert statistics." },
-      { property: "og:title", content: "Institution Analytics — ProctoAI Admin" },
-      { property: "og:description", content: "Campus examination analytics." },
+      { title: "Analytics — ProctoAI Admin" },
+      { name: "description", content: "Exam completion, pass rates, average scores, and warning charts." },
+      { property: "og:title", content: "Analytics — ProctoAI Admin" },
+      { property: "og:description", content: "Exam analytics." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -26,9 +27,10 @@ function AdminAnalyticsPage() {
   const { data } = useQuery(staffWorkspaceQuery(profile.id, true));
   const [from, setFrom] = useState("");
   const [until, setUntil] = useState("");
+
   const attempts = (data?.attempts ?? []).filter((a) => {
     const time = new Date(a.started_at ?? a.created_at).getTime();
-    return (!from || time >= new Date(from).getTime()) && (!until || time < new Date(until).getTime()+86_400_000);
+    return (!from || time >= new Date(from).getTime()) && (!until || time < new Date(until).getTime() + 86_400_000);
   });
   const ids = new Set(attempts.map((a) => a.id));
   const results = (data?.results ?? []).filter((r) => ids.has(r.attempt_id));
@@ -47,21 +49,32 @@ function AdminAnalyticsPage() {
 
   const eventCounts: Record<string, number> = {};
   for (const e of events) eventCounts[e.event_type] = (eventCounts[e.event_type] ?? 0) + 1;
-  const eventData = Object.entries(eventCounts).slice(0, 6).map(([type, count]) => ({ type: type.replaceAll("_", " "), count }));
+  const eventData = Object.entries(eventCounts)
+    .slice(0, 6)
+    .map(([type, count]) => ({ type: formatEventLabel(type), count }));
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Institutional Analytics</h1>
-        <p className="text-sm text-muted-foreground">Participation, completion rates, pass rates, and proctoring signal distributions.</p>
+        <h1 className="text-2xl font-bold tracking-tight">Analytics</h1>
+        <p className="text-sm text-muted-foreground">See completion rates, pass rates, average scores, and common exam alerts.</p>
       </div>
-      <div className="flex flex-wrap gap-3"><div className="space-y-1"><Label htmlFor="analytics-from">From</Label><Input id="analytics-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div><div className="space-y-1"><Label htmlFor="analytics-until">Until</Label><Input id="analytics-until" type="date" min={from} value={until} onChange={(e) => setUntil(e.target.value)} /></div></div>
+      <div className="flex flex-wrap gap-3">
+        <div className="space-y-1">
+          <Label htmlFor="analytics-from">From Date</Label>
+          <Input id="analytics-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="analytics-until">To Date</Label>
+          <Input id="analytics-until" type="date" min={from} value={until} onChange={(e) => setUntil(e.target.value)} />
+        </div>
+      </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           { label: "Completion Rate", val: `${completionRate}%` },
-          { label: "Overall Pass Rate", val: `${passRate}%` },
+          { label: "Pass Rate", val: `${passRate}%` },
           { label: "Average Score", val: `${avgScore}%` },
-          { label: "Total Events Logged", val: String(events.length) },
+          { label: "Total Warnings", val: String(events.length) },
         ].map((k) => (
           <div key={k.label} className="procto-card p-5">
             <div className="text-xs text-muted-foreground">{k.label}</div>
@@ -71,12 +84,14 @@ function AdminAnalyticsPage() {
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="procto-card p-5">
-          <h2 className="mb-4 text-base font-semibold">Attempt Risk Distribution</h2>
+          <h2 className="mb-4 text-base font-semibold">Risk Levels</h2>
           <div className="h-60">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie data={riskDist} dataKey="value" nameKey="name" innerRadius={55} outerRadius={85}>
-                  {riskDist.map((entry) => <Cell key={entry.name} fill={entry.fill} />)}
+                  {riskDist.map((entry) => (
+                    <Cell key={entry.name} fill={entry.fill} />
+                  ))}
                 </Pie>
                 <Tooltip />
               </PieChart>
@@ -84,9 +99,9 @@ function AdminAnalyticsPage() {
           </div>
         </div>
         <div className="procto-card p-5">
-          <h2 className="mb-4 text-base font-semibold">Proctoring Event Breakdown</h2>
+          <h2 className="mb-4 text-base font-semibold">Common Exam Alerts</h2>
           {eventData.length === 0 ? (
-            <div className="flex h-60 items-center justify-center text-sm text-muted-foreground">No proctoring events recorded yet.</div>
+            <div className="flex h-60 items-center justify-center text-sm text-muted-foreground">No exam alerts recorded yet.</div>
           ) : (
             <div className="h-60">
               <ResponsiveContainer width="100%" height="100%">

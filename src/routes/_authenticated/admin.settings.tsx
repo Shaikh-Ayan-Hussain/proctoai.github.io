@@ -7,16 +7,16 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { DEFAULT_RISK_CONFIG, type RiskWeightRule } from "@/lib/proctoai-domain";
-import { formatEventLabel } from "@/lib/proctoai-domain";
+import { DEFAULT_GRADE_SCALE, DEFAULT_RISK_CONFIG, formatEventLabel, type RiskWeightRule } from "@/lib/proctoai-domain";
+import { formatFriendlyError } from "@/lib/friendly-errors";
 
 export const Route = createFileRoute("/_authenticated/admin/settings")({
   head: () => ({
     meta: [
-      { title: "System & Compliance Settings — ProctoAI Admin" },
-      { name: "description", content: "Configure institution info, risk thresholds, camera policy, grade scale, and retention." },
-      { property: "og:title", content: "System & Compliance Settings — ProctoAI Admin" },
-      { property: "og:description", content: "ProctoAI governance settings." },
+      { title: "System Settings — ProctoAI Admin" },
+      { name: "description", content: "Manage school details, risk scoring rules, camera rules, grading scale, and photo storage." },
+      { property: "og:title", content: "System Settings — ProctoAI Admin" },
+      { property: "og:description", content: "Manage system rules and scoring settings." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -37,16 +37,16 @@ function AdminSettingsPage() {
   });
 
   const [instName, setInstName] = useState("Apex State University");
-  const [flagThreshold, setFlagThreshold] = useState(60);
-  const [lowMax, setLowMax] = useState(29);
-  const [mediumMax, setMediumMax] = useState(59);
+  const [flagThreshold, setFlagThreshold] = useState(DEFAULT_RISK_CONFIG.flag_threshold);
+  const [lowMax, setLowMax] = useState(DEFAULT_RISK_CONFIG.low_max);
+  const [mediumMax, setMediumMax] = useState(DEFAULT_RISK_CONFIG.medium_max);
   const [cameraPolicy, setCameraPolicy] = useState<"block" | "allow_and_flag">("block");
   const [captureInterval, setCaptureInterval] = useState(10);
   const [retentionDays, setRetentionDays] = useState(30);
-  const [gradeA, setGradeA] = useState(85);
-  const [gradeB, setGradeB] = useState(70);
-  const [gradeC, setGradeC] = useState(60);
-  const [gradeD, setGradeD] = useState(50);
+  const [gradeA, setGradeA] = useState(DEFAULT_GRADE_SCALE.A);
+  const [gradeB, setGradeB] = useState(DEFAULT_GRADE_SCALE.B);
+  const [gradeC, setGradeC] = useState(DEFAULT_GRADE_SCALE.C);
+  const [gradeD, setGradeD] = useState(DEFAULT_GRADE_SCALE.D);
   const [saving, setSaving] = useState(false);
   const [weights, setWeights] = useState<Record<string, RiskWeightRule>>(DEFAULT_RISK_CONFIG.risk_weights);
 
@@ -77,14 +77,35 @@ function AdminSettingsPage() {
     if (gs?.D) setGradeD(gs.D);
   }, [settings]);
 
+  function handleResetDefaults() {
+    setFlagThreshold(DEFAULT_RISK_CONFIG.flag_threshold);
+    setLowMax(DEFAULT_RISK_CONFIG.low_max);
+    setMediumMax(DEFAULT_RISK_CONFIG.medium_max);
+    setCameraPolicy("block");
+    setCaptureInterval(10);
+    setRetentionDays(30);
+    setGradeA(DEFAULT_GRADE_SCALE.A);
+    setGradeB(DEFAULT_GRADE_SCALE.B);
+    setGradeC(DEFAULT_GRADE_SCALE.C);
+    setGradeD(DEFAULT_GRADE_SCALE.D);
+    setWeights(DEFAULT_RISK_CONFIG.risk_weights);
+    toast.info("Default settings restored in form. Click Save Settings to apply.");
+  }
+
   async function handleSave(e: FormEvent) {
     e.preventDefault();
     if (lowMax >= mediumMax) {
-      toast.error("Low risk boundary must be smaller than medium risk boundary.");
+      toast.error("Low risk limit must be smaller than medium risk limit.");
       return;
     }
-    if (!(gradeA > gradeB && gradeB > gradeC && gradeC > gradeD)) { toast.error("Grade thresholds must descend from A to D."); return; }
-    if (Object.values(weights).some((r) => !Number.isFinite(r.w) || r.w < 0 || r.w > 100 || !Number.isInteger(r.c) || r.c < 1 || r.c > 100)) { toast.error("Risk weights must be 0–100 and count caps 1–100."); return; }
+    if (!(gradeA > gradeB && gradeB > gradeC && gradeC > gradeD)) {
+      toast.error("Grade percentages must go from highest (A) to lowest (D).");
+      return;
+    }
+    if (Object.values(weights).some((r) => !Number.isFinite(r.w) || r.w < 0 || r.w > 100 || !Number.isInteger(r.c) || r.c < 1 || r.c > 100)) {
+      toast.error("Points per time must be 0–100 and max times counted must be 1–100.");
+      return;
+    }
     setSaving(true);
     try {
       const updates: Array<[string, unknown]> = [
@@ -105,10 +126,10 @@ function AdminSettingsPage() {
         });
         if (error) throw error;
       }
-      toast.success("Settings saved & audit-logged (applies to newly started attempts per BR-13)");
+      toast.success("Settings saved. New rules apply to newly started exams.");
       queryClient.invalidateQueries({ queryKey: ["admin", "settings"] });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not update settings");
+      toast.error(formatFriendlyError(err, "Could not save settings. Please try again."));
     } finally {
       setSaving(false);
     }
@@ -117,43 +138,43 @@ function AdminSettingsPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">System & Compliance Settings</h1>
+        <h1 className="text-2xl font-bold tracking-tight">System Settings</h1>
         <p className="text-sm text-muted-foreground">
-          Changes are recorded in audit_logs and apply only to newly started attempts via frozen configuration snapshots (FR-73, BR-13).
+          Update school details, risk score limits, camera rules, and grade percentages. Changes apply to new exam attempts.
         </p>
       </div>
 
       <form onSubmit={handleSave} className="space-y-6">
         <div className="procto-card space-y-4 p-6">
-          <h2 className="text-base font-semibold">Institution & Proctoring Policy</h2>
+          <h2 className="text-base font-semibold">School & Exam Rules</h2>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5"><Label>Institution Name</Label><Input value={instName} onChange={(e) => setInstName(e.target.value)} required /></div>
+            <div className="space-y-1.5"><Label>School / University Name</Label><Input value={instName} onChange={(e) => setInstName(e.target.value)} required /></div>
             <div className="space-y-1.5">
-              <Label>Camera Denial Policy (FR-26 / BR-08)</Label>
+              <Label>If Camera Is Blocked</Label>
               <Select value={cameraPolicy} onValueChange={(v) => setCameraPolicy(v as "block" | "allow_and_flag")}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="block">Block Exam Start (Default)</SelectItem>
-                  <SelectItem value="allow_and_flag">Allow & Flag (+15 Risk Points)</SelectItem>
+                  <SelectItem value="block">Do Not Allow Exam Start (Default)</SelectItem>
+                  <SelectItem value="allow_and_flag">Allow Exam & Add Flag (+15 Risk Points)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1.5"><Label>Capture Interval (5–15 seconds)</Label><Input type="number" min={5} max={15} value={captureInterval} onChange={(e) => setCaptureInterval(Number(e.target.value))} /></div>
-            <div className="space-y-1.5"><Label>Evidence Retention (Days after publication)</Label><Input type="number" min={1} max={365} value={retentionDays} onChange={(e) => setRetentionDays(Number(e.target.value))} /></div>
+            <div className="space-y-1.5"><Label>Photo Check Interval (5–15 seconds)</Label><Input type="number" min={5} max={15} value={captureInterval} onChange={(e) => setCaptureInterval(Number(e.target.value))} /></div>
+            <div className="space-y-1.5"><Label>Keep Exam Photos (Days after results)</Label><Input type="number" min={1} max={365} value={retentionDays} onChange={(e) => setRetentionDays(Number(e.target.value))} /></div>
           </div>
         </div>
 
         <div className="procto-card space-y-4 p-6">
-          <h2 className="text-base font-semibold">Risk Thresholds & Boundaries (Section 7.1)</h2>
+          <h2 className="text-base font-semibold">Risk Score Limits</h2>
           <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-1.5"><Label>Auto-Flag Threshold (0–100)</Label><Input type="number" min={10} max={100} value={flagThreshold} onChange={(e) => setFlagThreshold(Number(e.target.value))} /></div>
-            <div className="space-y-1.5"><Label>Low Risk Max</Label><Input type="number" min={5} max={90} value={lowMax} onChange={(e) => setLowMax(Number(e.target.value))} /></div>
-            <div className="space-y-1.5"><Label>Medium Risk Max</Label><Input type="number" min={10} max={99} value={mediumMax} onChange={(e) => setMediumMax(Number(e.target.value))} /></div>
+            <div className="space-y-1.5"><Label>Flag Student Automatically At Score</Label><Input type="number" min={10} max={100} value={flagThreshold} onChange={(e) => setFlagThreshold(Number(e.target.value))} /></div>
+            <div className="space-y-1.5"><Label>Low Risk Limit (0–29 is Low)</Label><Input type="number" min={5} max={90} value={lowMax} onChange={(e) => setLowMax(Number(e.target.value))} /></div>
+            <div className="space-y-1.5"><Label>Medium Risk Limit (30–59 is Medium)</Label><Input type="number" min={10} max={99} value={mediumMax} onChange={(e) => setMediumMax(Number(e.target.value))} /></div>
           </div>
         </div>
 
         <div className="procto-card space-y-4 p-6">
-          <h2 className="text-base font-semibold">Configurable Grading Scale (FR-62)</h2>
+          <h2 className="text-base font-semibold">Grading Scale</h2>
           <div className="grid gap-4 sm:grid-cols-4">
             <div className="space-y-1.5"><Label>Grade A (&ge; %)</Label><Input type="number" min={1} max={100} value={gradeA} onChange={(e) => setGradeA(Number(e.target.value))} /></div>
             <div className="space-y-1.5"><Label>Grade B (&ge; %)</Label><Input type="number" min={1} max={100} value={gradeB} onChange={(e) => setGradeB(Number(e.target.value))} /></div>
@@ -162,13 +183,51 @@ function AdminSettingsPage() {
           </div>
         </div>
 
-        <section className="space-y-4 border-t border-border pt-6">
-          <h2 className="text-base font-semibold">Event Risk Weights & Count Caps</h2>
-          <div className="space-y-3">{Object.entries(weights).map(([event,rule]) => <div key={event} className="grid items-center gap-3 sm:grid-cols-[1fr_120px_120px]"><span className="text-sm">{formatEventLabel(event)}</span><div className="space-y-1"><Label htmlFor={`weight-${event}`}>Risk Weight</Label><Input id={`weight-${event}`} type="number" min={0} max={100} required value={rule.w} onChange={(e) => setWeights((prev) => ({...prev,[event]:{...rule,w:Number(e.target.value)}}))} /></div><div className="space-y-1"><Label htmlFor={`cap-${event}`}>Count Cap</Label><Input id={`cap-${event}`} type="number" min={1} max={100} required value={rule.c} onChange={(e) => setWeights((prev) => ({...prev,[event]:{...rule,c:Number(e.target.value)}}))} /></div></div>)}</div>
+        <section className="procto-card space-y-4 p-6">
+          <div>
+            <h2 className="text-base font-semibold">Risk Points by Event</h2>
+            <p className="text-xs text-muted-foreground">Set how many points each action adds and the maximum number of times it is counted.</p>
+          </div>
+          <div className="space-y-3">
+            {Object.entries(weights).map(([event, rule]) => (
+              <div key={event} className="grid items-center gap-3 sm:grid-cols-[1fr_140px_140px]">
+                <span className="text-sm font-medium">{formatEventLabel(event)}</span>
+                <div className="space-y-1">
+                  <Label htmlFor={`weight-${event}`}>Points Per Time</Label>
+                  <Input
+                    id={`weight-${event}`}
+                    type="number"
+                    min={0}
+                    max={100}
+                    required
+                    value={rule.w}
+                    onChange={(e) => setWeights((prev) => ({ ...prev, [event]: { ...rule, w: Number(e.target.value) } }))}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor={`cap-${event}`}>Max Times Counted</Label>
+                  <Input
+                    id={`cap-${event}`}
+                    type="number"
+                    min={1}
+                    max={100}
+                    required
+                    value={rule.c}
+                    onChange={(e) => setWeights((prev) => ({ ...prev, [event]: { ...rule, c: Number(e.target.value) } }))}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
         </section>
 
-        <div className="flex justify-end">
-          <Button type="submit" size="lg" disabled={saving}>{saving ? "Saving Settings..." : "Save Governance Settings"}</Button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Button type="button" variant="outline" onClick={handleResetDefaults}>
+            Reset to Default Settings
+          </Button>
+          <Button type="submit" size="lg" disabled={saving}>
+            {saving ? "Saving Settings..." : "Save Settings"}
+          </Button>
         </div>
       </form>
     </div>

@@ -45,20 +45,20 @@ function AvailableExamsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Available Exams</h1>
-        <p className="text-sm text-muted-foreground">Published exams for your enrolled courses.</p>
+        <p className="text-sm text-muted-foreground">Exams for your courses that are open or starting soon.</p>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[220px]">
           <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search exams or subjects..." className="pl-9" />
+          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search exams or courses..." className="pl-9" />
         </div>
         <Select value={courseFilter} onValueChange={setCourseFilter}>
           <SelectTrigger className="w-56">
-            <SelectValue placeholder="All Subjects" />
+            <SelectValue placeholder="All Courses" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Subjects</SelectItem>
+            <SelectItem value="all">All Courses</SelectItem>
             {courses.map((c) => (
               <SelectItem key={c.id} value={c.id}>{c.course_code} — {c.course_name}</SelectItem>
             ))}
@@ -68,7 +68,7 @@ function AvailableExamsPage() {
 
       {items.length === 0 ? (
         <div className="procto-card p-10 text-center text-sm text-muted-foreground">
-          No matching available exams found.
+          No matching exams found.
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
@@ -80,11 +80,11 @@ function AvailableExamsPage() {
                     <span className="text-xs font-semibold text-primary">{ex.course?.course_code} • {ex.course?.course_name}</span>
                     <h2 className="mt-1 text-lg font-bold text-foreground">{ex.title}</h2>
                   </div>
-                  <StatusPill status={ex.windowState === "in_progress" ? "InProgress" : ex.windowState === "available" ? "Available" : "Upcoming"} />
+                  <StatusPill status={ex.windowState === "in_progress" ? "Test Attempting" : ex.windowState === "available" ? "Available" : "Upcoming"} />
                 </div>
                 {ex.description && <p className="mt-2 text-xs text-muted-foreground">{ex.description}</p>}
                 <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-background p-3 text-xs">
-                  <div><div className="text-muted-foreground">Duration</div><div className="font-semibold tnum">{ex.duration_minutes} mins</div></div>
+                  <div><div className="text-muted-foreground">Time Limit</div><div className="font-semibold tnum">{ex.duration_minutes} mins</div></div>
                   <div><div className="text-muted-foreground">Total Marks</div><div className="font-semibold tnum">{ex.total_marks}</div></div>
                   <div><div className="text-muted-foreground">Pass Mark</div><div className="font-semibold tnum">{ex.pass_percentage}%</div></div>
                 </div>
@@ -98,7 +98,7 @@ function AvailableExamsPage() {
                   <Button asChild>
                     <Link to="/exam/$examId" params={{ examId: ex.id }}>
                       <Play className="mr-1.5 h-4 w-4" />
-                      {ex.windowState === "in_progress" ? "Resume Exam" : ex.hasRetakeGrant ? "Start Retake" : "View Instructions & Start"}
+                      {ex.windowState === "in_progress" ? "Continue Exam" : ex.hasRetakeGrant ? "Retake Exam" : "Start Exam"}
                     </Link>
                   </Button>
                 ) : (

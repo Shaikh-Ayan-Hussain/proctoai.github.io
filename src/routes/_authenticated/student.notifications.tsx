@@ -5,6 +5,7 @@ import { Bell, CheckCheck } from "lucide-react";
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { formatFriendlyError } from "@/lib/friendly-errors";
 import { studentDashboardQuery } from "@/lib/student-queries";
 import { useAuthProfile } from "@/routes/_authenticated/route";
 import { cn } from "@/lib/utils";
@@ -37,13 +38,17 @@ function StudentNotificationsPage() {
   });
 
   async function markAllRead() {
-    await supabase
+    const { error } = await supabase
       .from("notifications")
       .update({ read_at: new Date().toISOString() })
       .eq("user_id", profile.id)
       .is("read_at", null);
+    if (error) {
+      toast.error(formatFriendlyError(error, "Could not update notifications."));
+      return;
+    }
     queryClient.invalidateQueries({ queryKey: ["student", "dashboard", profile.id] });
-    toast.success("All notifications marked as read");
+    toast.success("All notifications marked as read.");
   }
 
   return (

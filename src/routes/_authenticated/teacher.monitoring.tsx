@@ -26,7 +26,7 @@ function TeacherMonitoringPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Live Monitoring</h1>
-        <p className="text-sm text-muted-foreground">Real-time examination telemetry, camera health, and session timelines.</p>
+        <p className="text-sm text-muted-foreground">Watch active exam sessions, camera status, and student activity.</p>
       </div>
       <ProctoringCockpit
         mode="live"

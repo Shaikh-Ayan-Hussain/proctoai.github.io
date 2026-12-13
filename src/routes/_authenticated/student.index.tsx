@@ -48,10 +48,10 @@ function StudentDashboard() {
               {profile.user_code || "Student"} • {profile.department || "General"} • {profile.semester || "Active Term"}
             </div>
             <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Welcome back, {firstName}!</h1>
-            <p className="mt-1 text-sm opacity-90">Here is your examination overview.</p>
+            <p className="mt-1 text-sm opacity-90">Here is a quick look at your exams and grades.</p>
           </div>
           <Button asChild variant="secondary" className="font-semibold">
-            <Link to="/student/available">Browse Available Exams</Link>
+            <Link to="/student/available">View Available Exams</Link>
           </Button>
         </div>
       </div>
@@ -60,9 +60,9 @@ function StudentDashboard() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           { label: "Available Exams", value: String(available.length).padStart(2, "0"), icon: ClipboardList, sub: "Ready to start" },
-          { label: "Upcoming Exams", value: String(upcoming.length).padStart(2, "0"), icon: CalendarClock, sub: "Scheduled" },
-          { label: "Completed Exams", value: String(completed.length).padStart(2, "0"), icon: CheckCircle2, sub: "Submitted attempts" },
-          { label: "Average Score", value: published.length ? `${data?.avgScore ?? 0}%` : "—", icon: Award, sub: `${published.length} published` },
+          { label: "Upcoming Exams", value: String(upcoming.length).padStart(2, "0"), icon: CalendarClock, sub: "Coming soon" },
+          { label: "Completed Exams", value: String(completed.length).padStart(2, "0"), icon: CheckCircle2, sub: "Submitted exams" },
+          { label: "Average Score", value: published.length ? `${data?.avgScore ?? 0}%` : "—", icon: Award, sub: `${published.length} graded` },
         ].map((k) => (
           <div key={k.label} className="procto-card p-5">
             <div className="flex items-center justify-between">
@@ -78,15 +78,15 @@ function StudentDashboard() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Active & Upcoming Examinations */}
+        {/* Active & Upcoming Exams */}
         <div className="procto-card p-5 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-semibold">Upcoming & Available Examinations</h2>
+            <h2 className="text-base font-semibold">Upcoming & Available Exams</h2>
             <Link to="/student/available" className="text-xs font-semibold text-primary hover:underline">View All</Link>
           </div>
           {[...available, ...upcoming].length === 0 ? (
             <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-              No scheduled examinations yet. Once your teacher enrolls you and publishes an exam, it will appear here.
+              No exams scheduled yet. Once your teacher adds you to a course and publishes an exam, it will show up here.
             </div>
           ) : (
             <div className="space-y-3">
@@ -99,12 +99,12 @@ function StudentDashboard() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <StatusPill status={ex.windowState === "in_progress" ? "InProgress" : ex.windowState === "available" ? "Available" : "Upcoming"} />
+                    <StatusPill status={ex.windowState === "in_progress" ? "Test Attempting" : ex.windowState === "available" ? "Available" : "Upcoming"} />
                     {(ex.windowState === "available" || ex.windowState === "in_progress") && (
                       <Button size="sm" asChild>
                         <Link to="/exam/$examId" params={{ examId: ex.id }}>
                           <Play className="mr-1.5 h-3.5 w-3.5" />
-                          {ex.windowState === "in_progress" ? "Resume" : "Start"}
+                          {ex.windowState === "in_progress" ? "Continue" : "Start"}
                         </Link>
                       </Button>
                     )}
@@ -118,12 +118,12 @@ function StudentDashboard() {
         {/* Recent Results */}
         <div className="procto-card p-5 lg:col-span-5">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-semibold">Recent Published Results</h2>
+            <h2 className="text-base font-semibold">Recent Grades</h2>
             <Link to="/student/results" className="text-xs font-semibold text-primary hover:underline">All Grades</Link>
           </div>
           {published.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-              Results remain hidden until published by your instructor.
+              Your grades will appear here once your teacher checks and shares them.
             </div>
           ) : (
             <div className="space-y-2.5">

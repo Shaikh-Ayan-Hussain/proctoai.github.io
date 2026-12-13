@@ -11,7 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
-import { formatEventLabel } from "@/lib/proctoai-domain";
+import { formatFriendlyError } from "@/lib/friendly-errors";
+import { formatEventLabel, getDisplayAttemptStatus } from "@/lib/proctoai-domain";
 import { getAuthorizedEvidenceUrl } from "@/lib/proctoring.functions";
 import { toast } from "sonner";
 
@@ -91,7 +92,9 @@ export function ProctoringCockpit({
   });
 
   const selectedAttempt = attempts.find((a) => a.id === selectedAttemptId) ?? null;
-  const timeline = events.filter((e) => e.attempt_id === selectedAttemptId).sort((a,b) => new Date(a.event_time).getTime()-new Date(b.event_time).getTime());
+  const timeline = events
+    .filter((e) => e.attempt_id === selectedAttemptId)
+    .sort((a, b) => new Date(a.event_time).getTime() - new Date(b.event_time).getTime());
   const selectedDecision = selectedAttemptId ? decisionMap.get(selectedAttemptId) : undefined;
 
   async function handleEventStatus(eventId: string, status: "reviewed" | "dismissed") {
@@ -100,13 +103,13 @@ export function ProctoringCockpit({
       const { error } = await supabase.rpc("review_event", {
         _event: eventId,
         _status: status,
-        _notes: notes.trim() || "Reviewed by instructor",
+        _notes: notes.trim() || "Checked by teacher",
       });
       if (error) {
-        toast.error(error.message);
+        toast.error(formatFriendlyError(error, "Could not update alert status."));
         return;
       }
-      toast.success(`Alert marked as ${status}`);
+      toast.success(status === "dismissed" ? "Alert dismissed." : "Alert marked as checked.");
       queryClient.invalidateQueries({ queryKey: ["staff"] });
     } finally {
       setBusy(false);
@@ -115,7 +118,10 @@ export function ProctoringCockpit({
 
   async function handleAttemptDecision(decision: "cleared" | "flagged_confirmed") {
     if (!selectedAttempt) return;
-    if (notes.trim().length < 3) { toast.error("Enter explanatory review notes before recording a decision."); return; }
+    if (notes.trim().length < 3) {
+      toast.error("Please enter a short review note before saving your decision.");
+      return;
+    }
     setBusy(true);
     try {
       const { error } = await supabase.rpc("record_review", {
@@ -124,10 +130,10 @@ export function ProctoringCockpit({
         _notes: notes.trim(),
       });
       if (error) {
-        toast.error(error.message);
+        toast.error(formatFriendlyError(error, "Could not save review decision."));
         return;
       }
-      toast.success(`Attempt marked as ${decision.replaceAll("_", " ")}`);
+      toast.success(decision === "cleared" ? "Exam cleared and ready to publish." : "Warning confirmed for this exam.");
       setNotes("");
       queryClient.invalidateQueries({ queryKey: ["staff"] });
     } finally {
@@ -138,10 +144,10 @@ export function ProctoringCockpit({
   async function handleLegalHold(attemptId: string, hold: boolean) {
     const { error } = await supabase.rpc("set_legal_hold", { _attempt: attemptId, _hold: hold });
     if (error) {
-      toast.error(error.message);
+      toast.error(formatFriendlyError(error, "Could not update photo hold."));
       return;
     }
-    toast.success(hold ? "Legal hold applied to attempt evidence" : "Legal hold released");
+    toast.success(hold ? "Photos locked so they will stay saved." : "Photo lock removed.");
     queryClient.invalidateQueries({ queryKey: ["staff"] });
   }
 
@@ -150,7 +156,7 @@ export function ProctoringCockpit({
       const res = await fetchSignedEvidence({ data: { evidenceId } });
       setEvidencePreview({ url: res.signedUrl, eventLabel });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not load authorized evidence");
+      toast.error(formatFriendlyError(e, "Could not load this snapshot photo."));
     }
   }
 
@@ -160,10 +166,10 @@ export function ProctoringCockpit({
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { label: "Active Sessions", value: activeSessions.length, icon: Activity },
+          { label: "In Exam Now", value: activeSessions.length, icon: Activity },
           { label: "Total Attempts", value: attempts.length, icon: Users },
-          { label: "Pending Alerts", value: pendingAlerts.length, icon: AlertTriangle },
-          { label: "Completed Sessions", value: completedSessions.length, icon: CheckCircle2 },
+          { label: "Unchecked Alerts", value: pendingAlerts.length, icon: AlertTriangle },
+          { label: "Finished Exams", value: completedSessions.length, icon: CheckCircle2 },
         ].map((k) => (
           <div key={k.label} className="procto-card p-5">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -179,16 +185,18 @@ export function ProctoringCockpit({
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search student, ID, or examination..."
+          placeholder="Search student, ID, or exam..."
           className="max-w-sm"
         />
         <Select value={riskFilter} onValueChange={setRiskFilter}>
-          <SelectTrigger className="w-44"><SelectValue placeholder="All Risk Levels" /></SelectTrigger>
+          <SelectTrigger className="w-44">
+            <SelectValue placeholder="All Risk Levels" />
+          </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Risk Levels</SelectItem>
-            <SelectItem value="high">High Risk (&ge; 60)</SelectItem>
+            <SelectItem value="high">High Risk (60+)</SelectItem>
             <SelectItem value="medium">Medium Risk (30–59)</SelectItem>
-            <SelectItem value="low">Low Risk (&lt; 30)</SelectItem>
+            <SelectItem value="low">Low Risk (0–29)</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -198,8 +206,8 @@ export function ProctoringCockpit({
           <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground uppercase">
             <tr>
               <th className="px-5 py-3">Student</th>
-              <th className="px-5 py-3">Examination</th>
-              <th className="px-5 py-3">Telemetry</th>
+              <th className="px-5 py-3">Exam</th>
+              <th className="px-5 py-3">Camera & Internet</th>
               <th className="px-5 py-3">Status</th>
               <th className="px-5 py-3">Risk Score</th>
               <th className="px-5 py-3">Alerts</th>
@@ -210,7 +218,7 @@ export function ProctoringCockpit({
             {filteredAttempts.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-5 py-10 text-center text-muted-foreground">
-                  No matching sessions or alerts found.
+                  No matching exam sessions or alerts found.
                 </td>
               </tr>
             ) : (
@@ -218,6 +226,11 @@ export function ProctoringCockpit({
                 const attEvents = events.filter((e) => e.attempt_id === a.id);
                 const pendingCount = attEvents.filter((e) => e.review_status === "pending").length;
                 const camLost = attEvents.some((e) => e.event_type === "CAMERA_LOST" || e.event_type === "CAMERA_DENIED");
+                const displayStatus = getDisplayAttemptStatus(a.status, {
+                  submittedAt: a.submitted_at,
+                  isPublished: a.status === "Published",
+                  forStudent: false,
+                });
                 return (
                   <tr key={a.id}>
                     <td className="px-5 py-3.5 font-semibold">
@@ -226,14 +239,28 @@ export function ProctoringCockpit({
                     </td>
                     <td className="px-5 py-3.5 text-muted-foreground">{examMap.get(a.exam_id) ?? "Exam"}</td>
                     <td className="px-5 py-3.5">
-                      <TelemetryMini camera={camLost ? "Permission Required" : "Active"} internet="Connected" />
+                      <TelemetryMini camera={camLost ? "Camera Issue" : "Active"} internet="Connected" />
                     </td>
-                    <td className="px-5 py-3.5"><StatusPill status={a.status} /></td>
-                    <td className="px-5 py-3.5"><RiskBadge level={a.risk_level} score={a.risk_score} /></td>
-                    <td className="px-5 py-3.5 text-xs tnum">{pendingCount} pending / {attEvents.length} total</td>
+                    <td className="px-5 py-3.5">
+                      <StatusPill status={displayStatus} />
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <RiskBadge level={a.risk_level} score={a.risk_score} />
+                    </td>
+                    <td className="px-5 py-3.5 text-xs tnum">
+                      {pendingCount} unchecked / {attEvents.length} total
+                    </td>
                     <td className="px-5 py-3.5 text-right">
-                      <Button size="sm" variant="outline" onClick={() => { setSelectedAttemptId(a.id); setNotes(""); }}>
-                        <Eye className="mr-1.5 h-3.5 w-3.5" />Review Timeline
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setSelectedAttemptId(a.id);
+                          setNotes("");
+                        }}
+                      >
+                        <Eye className="mr-1.5 h-3.5 w-3.5" />
+                        Check Activity
                       </Button>
                     </td>
                   </tr>
@@ -248,37 +275,63 @@ export function ProctoringCockpit({
       <Dialog open={Boolean(selectedAttempt)} onOpenChange={(o) => !o && setSelectedAttemptId(null)}>
         <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>
-              Proctoring Timeline & Human Review — {selectedAttempt?.student?.full_name}
-            </DialogTitle>
+            <DialogTitle>Activity & Review — {selectedAttempt?.student?.full_name}</DialogTitle>
           </DialogHeader>
           {selectedAttempt && (
             <div className="space-y-5 text-sm">
               <HumanReviewNotice compact />
               <div className="grid gap-3 rounded-xl bg-background p-4 text-xs sm:grid-cols-4">
-                <div><div className="text-muted-foreground">Exam</div><div className="font-semibold">{examMap.get(selectedAttempt.exam_id)}</div></div>
-                <div><div className="text-muted-foreground">State</div><div className="mt-0.5"><StatusPill status={selectedAttempt.status} /></div></div>
-                <div><div className="text-muted-foreground">Assistive Risk</div><div className="mt-0.5"><RiskBadge level={selectedAttempt.risk_level} score={selectedAttempt.risk_score} /></div></div>
-                <div><div className="text-muted-foreground">Scoring Mode</div><div className="font-semibold">{selectedAttempt.ai_fallback ? "Browser Fallback (R=B)" : "Hybrid (0.6B + 0.4A)"}</div></div>
+                <div>
+                  <div className="text-muted-foreground">Exam</div>
+                  <div className="font-semibold">{examMap.get(selectedAttempt.exam_id)}</div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">Status</div>
+                  <div className="mt-0.5">
+                    <StatusPill
+                      status={getDisplayAttemptStatus(selectedAttempt.status, {
+                        submittedAt: selectedAttempt.submitted_at,
+                        isPublished: selectedAttempt.status === "Published",
+                        forStudent: false,
+                      })}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">Risk Score</div>
+                  <div className="mt-0.5">
+                    <RiskBadge level={selectedAttempt.risk_level} score={selectedAttempt.risk_score} />
+                  </div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">Monitoring Mode</div>
+                  <div className="font-semibold">
+                    {selectedAttempt.ai_fallback ? "Browser Activity Only" : "Camera + Browser Activity"}
+                  </div>
+                </div>
               </div>
 
               {isAdmin && (
                 <div className="flex items-center justify-between rounded-xl border border-border bg-background px-4 py-3 text-xs">
                   <span className="flex items-center gap-2 font-medium">
                     <Lock className="h-4 w-4 text-primary" />
-                    Evidence Legal Hold: {selectedAttempt.legal_hold ? "Active (Exempt from 30-day purge)" : "Not set"}
+                    Keep Photos Longer: {selectedAttempt.legal_hold ? "Locked (Kept past 30 days)" : "Standard 30 days"}
                   </span>
-                  <Button size="sm" variant="outline" onClick={() => void handleLegalHold(selectedAttempt.id, !selectedAttempt.legal_hold)}>
-                    {selectedAttempt.legal_hold ? "Release Hold" : "Apply Legal Hold"}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleLegalHold(selectedAttempt.id, !selectedAttempt.legal_hold)}
+                  >
+                    {selectedAttempt.legal_hold ? "Remove Lock" : "Lock Photos"}
                   </Button>
                 </div>
               )}
 
               <div className="space-y-2">
-                <div className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Chronological Activity Timeline</div>
+                <div className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Activity Timeline</div>
                 {timeline.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
-                    No proctoring events logged for this attempt.
+                    No alerts recorded for this exam session.
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -292,27 +345,35 @@ export function ProctoringCockpit({
                       const isHeadMove = meta?.["reason"] === "head_movement";
                       const yaw = typeof meta?.["head_yaw_deviation"] === "number" ? meta["head_yaw_deviation"] : null;
                       const eventTitle = isHeadMove
-                        ? `Head / Neck Movement Detected${yaw !== null ? ` (~${Math.round(yaw)}°)` : ""}`
+                        ? `Head / Neck Movement${yaw !== null ? ` (~${Math.round(yaw)}°)` : ""}`
                         : formatEventLabel(ev.event_type);
                       return (
-                        <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background p-3 text-xs">
+                        <div
+                          key={ev.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background p-3 text-xs"
+                        >
                           <div className="space-y-0.5">
                             <div className="font-semibold text-foreground">{eventTitle}</div>
                             <div className="text-muted-foreground tnum">
                               {format(new Date(ev.event_time), "MMM d, h:mm:ss a")} • Source: {ev.source}
-                              {pred && ` • AI: ${pred.prediction_label} (${Math.round(Number(pred.confidence) * 100)}% conf, risk ${pred.risk_score})`}
+                              {pred && ` • AI Check: ${pred.prediction_label} (${Math.round(Number(pred.confidence) * 100)}%, score ${pred.risk_score})`}
                             </div>
                           </div>
                           <div className="flex items-center gap-2">
                             {evEvidence && (
                               <Button size="sm" variant="ghost" onClick={() => void viewEvidence(evEvidence.id, eventTitle)}>
-                                <ImageIcon className="mr-1 h-3.5 w-3.5 text-primary" />Evidence
+                                <ImageIcon className="mr-1 h-3.5 w-3.5 text-primary" />
+                                View Photo
                               </Button>
                             )}
                             {ev.review_status === "pending" ? (
                               <>
-                                <Button size="sm" variant="outline" disabled={busy} onClick={() => void handleEventStatus(ev.id, "dismissed")}>Dismiss</Button>
-                                <Button size="sm" disabled={busy} onClick={() => void handleEventStatus(ev.id, "reviewed")}>Mark Reviewed</Button>
+                                <Button size="sm" variant="outline" disabled={busy} onClick={() => void handleEventStatus(ev.id, "dismissed")}>
+                                  Ignore
+                                </Button>
+                                <Button size="sm" disabled={busy} onClick={() => void handleEventStatus(ev.id, "reviewed")}>
+                                  Mark Checked
+                                </Button>
                               </>
                             ) : (
                               <StatusPill status={ev.review_status} />
@@ -325,15 +386,14 @@ export function ProctoringCockpit({
                 )}
               </div>
 
-              {/* Mandatory Attempt Review Decision (FR-64, FR-68) */}
               <div className="space-y-3 rounded-xl border border-border bg-card p-4">
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <ShieldCheck className="h-4 w-4 text-primary" />
-                  Formal Educator Review Decision
+                  Final Review Decision
                 </div>
                 {selectedDecision ? (
                   <div className="rounded-lg bg-background p-3 text-xs">
-                    Decision recorded: <StatusPill status={selectedDecision.decision} /> — {selectedDecision.notes}
+                    Saved decision: <StatusPill status={selectedDecision.decision} /> — {selectedDecision.notes}
                   </div>
                 ) : selectedAttempt.status === "Graded" ? (
                   <>
@@ -341,20 +401,20 @@ export function ProctoringCockpit({
                       rows={3}
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Document your human review assessment notes before recording decision..."
+                      placeholder="Write a short note explaining your decision..."
                     />
                     <div className="flex flex-wrap justify-end gap-2">
                       <Button variant="outline" disabled={busy} onClick={() => void handleAttemptDecision("cleared")}>
-                        Clear Attempt (Allow Publishing)
+                        Clear Attempt (Allow Result)
                       </Button>
                       <Button variant="destructive" disabled={busy} onClick={() => void handleAttemptDecision("flagged_confirmed")}>
-                        Confirm Integrity Flag (Opens 7-Day Appeal)
+                        Confirm Flag (Student Can Appeal)
                       </Button>
                     </div>
                   </>
                 ) : (
                   <p className="text-xs text-muted-foreground">
-                    Formal attempt review decisions become available once the attempt reaches the Graded state (current: {selectedAttempt.status}).
+                    You can save a final review decision after this exam is graded.
                   </p>
                 )}
               </div>
@@ -363,17 +423,17 @@ export function ProctoringCockpit({
         </DialogContent>
       </Dialog>
 
-      {/* Authorized Evidence Image Viewer */}
+      {/* Snapshot Photo Viewer */}
       <Dialog open={Boolean(evidencePreview)} onOpenChange={(o) => !o && setEvidencePreview(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Authorized Evidence Frame — {evidencePreview?.eventLabel}</DialogTitle>
+            <DialogTitle>Saved Snapshot — {evidencePreview?.eventLabel}</DialogTitle>
           </DialogHeader>
           {evidencePreview && (
             <div className="space-y-2">
-              <img src={evidencePreview.url} alt="Proctoring evidence frame" className="w-full rounded-xl border border-border" />
+              <img src={evidencePreview.url} alt="Exam monitoring snapshot" className="w-full rounded-xl border border-border" />
               <p className="text-[11px] text-muted-foreground">
-                This evidence access has been recorded in the institutional audit log (FR-69 / NFR-17).
+                Viewing this photo is recorded in the system audit logs.
               </p>
             </div>
           )}

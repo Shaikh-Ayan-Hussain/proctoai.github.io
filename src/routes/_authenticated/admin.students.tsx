@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
+import { formatFriendlyError } from "@/lib/friendly-errors";
+import { validatePasswordPolicy } from "@/lib/proctoai-domain";
 import { adminBulkImportUsers, adminCreateUser, adminUpdateUserRole } from "@/lib/proctoring.functions";
 import { toast } from "sonner";
 import { AdminUserActions } from "@/components/admin-user-actions";
@@ -19,9 +21,9 @@ export const Route = createFileRoute("/_authenticated/admin/students")({
   head: () => ({
     meta: [
       { title: "Student Management — ProctoAI Admin" },
-      { name: "description", content: "Manage student accounts, statuses, roles, and bulk CSV roster imports." },
+      { name: "description", content: "Manage student accounts, statuses, and CSV student imports." },
       { property: "og:title", content: "Student Management — ProctoAI Admin" },
-      { property: "og:description", content: "Institutional student directory." },
+      { property: "og:description", content: "Manage student accounts." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -44,6 +46,7 @@ function AdminStudentsPage() {
   const [department, setDepartment] = useState("Computer Science");
   const [semester, setSemester] = useState("Semester 6");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [csvText, setCsvText] = useState("Alex Johnson,alex2@university.edu,Secure2026,STU-1099,Computer Science,Semester 6");
   const [importReport, setImportReport] = useState<Array<{ row: number; email: string; ok: boolean; error?: string }>>([]);
   const [busy, setBusy] = useState(false);
@@ -55,8 +58,8 @@ function AdminStudentsPage() {
         supabase.from("profiles").select("*").order("created_at", { ascending: false }),
         supabase.from("user_roles").select("user_id, role"),
       ]);
-      if (profilesRes.error) throw new Error(profilesRes.error.message);
-      if (rolesRes.error) throw new Error(rolesRes.error.message);
+      if (profilesRes.error) throw new Error(formatFriendlyError(profilesRes.error));
+      if (rolesRes.error) throw new Error(formatFriendlyError(rolesRes.error));
       const profiles = profilesRes.data ?? [];
       const roles = rolesRes.data ?? [];
       return profiles.map((p) => {
@@ -71,13 +74,26 @@ function AdminStudentsPage() {
     if (u.role !== "student") return false;
     if (search.trim()) {
       const q = search.toLowerCase();
-      return u.full_name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || (u.user_code?.toLowerCase().includes(q) ?? false);
+      return (
+        u.full_name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        (u.user_code?.toLowerCase().includes(q) ?? false)
+      );
     }
     return true;
   });
 
   async function handleAdd(e: FormEvent) {
     e.preventDefault();
+    const policy = validatePasswordPolicy(password);
+    if (!policy.valid) {
+      toast.error(policy.reason ?? "Please enter a stronger password.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      toast.error("Passwords do not match. Please enter the same password twice.");
+      return;
+    }
     setBusy(true);
     try {
       const res = await createUserFn({
@@ -85,15 +101,19 @@ function AdminStudentsPage() {
       });
       toast.success(
         res?.emailConfirmationRequired
-          ? "Student account created (verification email sent if required by auth settings)"
-          : "Student account created",
+          ? "Student account created. A verification email has been sent."
+          : "Student account created successfully.",
       );
       setAddOpen(false);
-      setFullName(""); setEmail(""); setPassword(""); setUserCode("");
+      setFullName("");
+      setEmail("");
+      setPassword("");
+      setConfirmPassword("");
+      setUserCode("");
       queryClient.invalidateQueries({ queryKey: ["admin"] });
       queryClient.invalidateQueries({ queryKey: ["staff"] });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create student");
+      toast.error(formatFriendlyError(err, "Could not create student account. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -103,17 +123,32 @@ function AdminStudentsPage() {
     const lines = csvText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const rows = lines.map((line) => {
       const [name = "", em = "", pw = "", code = "", dept = "", sem = ""] = line.split(",").map((s) => s.trim());
-      return { fullName: name, email: em, password: pw, role: "student" as const, userCode: code, department: dept, semester: sem };
+      return {
+        fullName: name,
+        email: em,
+        password: pw,
+        role: "student" as const,
+        userCode: code,
+        department: dept,
+        semester: sem,
+      };
     });
     setBusy(true);
     try {
       const res = await bulkImportFn({ data: { rows } });
-      setImportReport(res.results);
+      setImportReport(
+        res.results.map((r) => ({
+          row: r.row,
+          email: r.email,
+          ok: r.ok,
+          ...(r.error ? { error: formatFriendlyError(r.error, "Could not add this row.") } : {}),
+        })),
+      );
       queryClient.invalidateQueries({ queryKey: ["admin"] });
       queryClient.invalidateQueries({ queryKey: ["staff"] });
-      toast.success(`Processed ${res.results.length} rows`);
+      toast.success(`Finished checking ${res.results.length} student row(s).`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "CSV import failed");
+      toast.error(formatFriendlyError(err, "Could not import the list. Please check the format and try again."));
     } finally {
       setBusy(false);
     }
@@ -123,11 +158,11 @@ function AdminStudentsPage() {
     const next = current === "active" ? "inactive" : "active";
     try {
       await updateRoleFn({ data: { targetUserId: id, role: "student", status: next } });
-      toast.success(`Account ${next === "active" ? "reactivated" : "deactivated"}`);
+      toast.success(`Student account ${next === "active" ? "activated" : "deactivated"}.`);
       queryClient.invalidateQueries({ queryKey: ["admin"] });
       queryClient.invalidateQueries({ queryKey: ["staff"] });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Update failed");
+      toast.error(formatFriendlyError(err, "Could not update account status."));
     }
   }
 
@@ -136,17 +171,21 @@ function AdminStudentsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Student Management</h1>
-          <p className="text-sm text-muted-foreground">Create, search, bulk import via CSV, and manage student accounts (FR-09).</p>
+          <p className="text-sm text-muted-foreground">Add new students, search student accounts, or import a list.</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => { setImportReport([]); setCsvOpen(true); }}><Upload className="mr-1.5 h-4 w-4" />CSV Bulk Import</Button>
-          <Button onClick={() => setAddOpen(true)}><Plus className="mr-1.5 h-4 w-4" />Add Student</Button>
+          <Button variant="outline" onClick={() => { setImportReport([]); setCsvOpen(true); }}>
+            <Upload className="mr-1.5 h-4 w-4" />Add List (CSV)
+          </Button>
+          <Button onClick={() => { setPassword(""); setConfirmPassword(""); setAddOpen(true); }}>
+            <Plus className="mr-1.5 h-4 w-4" />Add Student
+          </Button>
         </div>
       </div>
 
       {error && (
         <div role="alert" className="rounded-lg border border-destructive/30 bg-danger-soft px-4 py-3 text-sm text-destructive">
-          {error.message}
+          {formatFriendlyError(error, "Could not load student list.")}
         </div>
       )}
 
@@ -160,7 +199,7 @@ function AdminStudentsPage() {
               <th className="px-5 py-3">Full Name</th>
               <th className="px-5 py-3">Email</th>
               <th className="px-5 py-3">Department / Semester</th>
-              <th className="px-5 py-3">Registered</th>
+              <th className="px-5 py-3">Joined</th>
               <th className="px-5 py-3">Status</th>
               <th className="px-5 py-3 text-right">Actions</th>
             </tr>
@@ -183,7 +222,7 @@ function AdminStudentsPage() {
                     <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
                       <AdminUserActions user={s} currentRole="student" />
                       <Button size="sm" variant="outline" onClick={() => void toggleStatus(s.id, s.status)}>
-                        {s.status === "active" ? "Deactivate" : "Reactivate"}
+                        {s.status === "active" ? "Deactivate" : "Activate"}
                       </Button>
                     </div>
                   </td>
@@ -207,7 +246,32 @@ function AdminStudentsPage() {
               <div className="space-y-1"><Label>Department</Label><Input value={department} onChange={(e) => setDepartment(e.target.value)} /></div>
               <div className="space-y-1"><Label>Semester</Label><Input value={semester} onChange={(e) => setSemester(e.target.value)} /></div>
             </div>
-            <div className="space-y-1"><Label>Temporary Password (min 8 chars, letter + digit)</Label><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="admin-student-password">Password</Label>
+                <Input
+                  id="admin-student-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Min 8 chars, letter + number"
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="admin-student-confirm-password">Confirm Password</Label>
+                <Input
+                  id="admin-student-confirm-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter password"
+                  required
+                />
+              </div>
+            </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button>
               <Button type="submit" disabled={busy}>{busy ? "Creating..." : "Create Student"}</Button>
@@ -218,21 +282,21 @@ function AdminStudentsPage() {
 
       <Dialog open={csvOpen} onOpenChange={setCsvOpen}>
         <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
-          <DialogHeader><DialogTitle>Bulk CSV Student Import (Row-Level Report)</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Add Multiple Students (CSV List)</DialogTitle></DialogHeader>
           <p className="text-xs text-muted-foreground">Format per line: Full Name, Email, Password, Student ID, Department, Semester</p>
           <Textarea rows={5} value={csvText} onChange={(e) => setCsvText(e.target.value)} className="font-mono text-xs" />
           {importReport.length > 0 && (
             <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-border bg-background p-3 text-xs">
               {importReport.map((r) => (
                 <div key={r.row} className={r.ok ? "text-success" : "text-destructive"}>
-                  Row {r.row} ({r.email}): {r.ok ? "Imported ✓" : r.error}
+                  Row {r.row} ({r.email}): {r.ok ? "Added ✓" : r.error}
                 </div>
               ))}
             </div>
           )}
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setCsvOpen(false)}>Close</Button>
-            <Button onClick={handleBulkImport} disabled={busy}>{busy ? "Importing..." : "Run Import"}</Button>
+            <Button onClick={handleBulkImport} disabled={busy}>{busy ? "Adding..." : "Add Students"}</Button>
           </div>
         </DialogContent>
       </Dialog>

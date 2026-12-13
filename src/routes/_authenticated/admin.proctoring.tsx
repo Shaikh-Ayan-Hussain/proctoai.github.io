@@ -7,10 +7,10 @@ import { useAuthProfile } from "@/routes/_authenticated/route";
 export const Route = createFileRoute("/_authenticated/admin/proctoring")({
   head: () => ({
     meta: [
-      { title: "Live Campus Proctoring — ProctoAI Admin" },
-      { name: "description", content: "Monitor live university examination sessions and apply evidence legal holds." },
-      { property: "og:title", content: "Live Campus Proctoring — ProctoAI Admin" },
-      { property: "og:description", content: "Institutional proctoring cockpit." },
+      { title: "Live Monitoring — ProctoAI Admin" },
+      { name: "description", content: "Watch live student exam sessions and review alerts." },
+      { property: "og:title", content: "Live Monitoring — ProctoAI Admin" },
+      { property: "og:description", content: "Live exam monitoring." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -25,8 +25,8 @@ function AdminProctoringPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Live Campus Proctoring</h1>
-        <p className="text-sm text-muted-foreground">Global session telemetry, forensic timelines, and legal hold governance.</p>
+        <h1 className="text-2xl font-bold tracking-tight">Live Exam Monitoring</h1>
+        <p className="text-sm text-muted-foreground">Watch active exam sessions, review alerts, and protect saved photos when needed.</p>
       </div>
       <ProctoringCockpit
         mode="live"

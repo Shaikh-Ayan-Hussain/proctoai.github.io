@@ -327,10 +327,9 @@ function DemoPage() {
               ))}
             </div>
             <div className="procto-card p-6">
-              <h2 className="text-base font-semibold">Institutional Governance Ready</h2>
+              <h2 className="text-base font-semibold">Admin Tools Ready</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Sign in with an Admin account to manage students, teachers, courses, bulk CSV imports, risk formula
-                weights, evidence retention policies, legal holds, and immutable audit logs backed by Lovable Cloud.
+                Sign in with an Admin account to add students and teachers, create courses, view overall results, adjust risk settings, and read activity logs.
               </p>
               <Button asChild className="mt-4">
                 <Link to="/login" search={{ role: "admin" }}>Open Admin Login</Link>

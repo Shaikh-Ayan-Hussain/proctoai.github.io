@@ -1,9 +1,39 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
-import { StaffExamBuilder } from "@/components/staff-exam-builder";
+import { Award, Lock } from "lucide-react";
+import { Button } from "@/components/ui/button";
+
 export const Route = createFileRoute("/_authenticated/admin/edit-exam")({
- validateSearch: z.object({ id: z.string().uuid().optional() }),
- head: () => ({ meta: [{ title: "Edit Exam — ProctoAI Admin" }, { name: "description", content: "Configure examination schedule and question selection." }, { property: "og:title", content: "Edit Exam — ProctoAI Admin" }, { property: "og:description", content: "Authorized examination authoring." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
- component: ExamPage,
+  validateSearch: z.object({ id: z.string().uuid().optional() }),
+  head: () => ({
+    meta: [
+      { title: "Exams Notice — ProctoAI Admin" },
+      { name: "description", content: "Admins view overall results while teachers edit exams." },
+      { property: "og:title", content: "Exams Notice — ProctoAI Admin" },
+      { property: "og:description", content: "Admins view overall results." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: AdminEditExamNoticePage,
 });
-function ExamPage() { const { id } = Route.useSearch(); return <StaffExamBuilder examId={id ?? ""} />; }
+
+function AdminEditExamNoticePage() {
+  return (
+    <div className="mx-auto max-w-xl py-10">
+      <div className="procto-card space-y-4 p-8 text-center">
+        <Lock className="mx-auto h-10 w-10 text-primary" />
+        <h1 className="text-xl font-bold">Only Teachers Can Edit Exams</h1>
+        <p className="text-sm text-muted-foreground">
+          Exam editing is disabled for admin accounts. You can check all published grades in Overall Results.
+        </p>
+        <Button asChild>
+          <Link to="/admin/results">
+            <Award className="mr-2 h-4 w-4" />
+            View Overall Results
+          </Link>
+        </Button>
+      </div>
+    </div>
+  );
+}

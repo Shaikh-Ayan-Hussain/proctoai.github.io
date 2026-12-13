@@ -196,7 +196,7 @@ function RegisterPage() {
             <div className="mt-7">
               <h1 className="text-2xl font-bold tracking-tight text-foreground">Create Student Account</h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                Register with your institutional details to view courses, take proctored exams, and check published grades.
+                Register with your student details to view courses, take exams, and check published grades.
               </p>
             </div>
 

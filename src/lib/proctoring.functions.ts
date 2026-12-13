@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
+import { formatFriendlyError } from "@/lib/friendly-errors";
 
 function hasServiceRoleKey(): boolean {
   return Boolean(process.env["SUPABASE_SERVICE_ROLE_KEY"]?.trim());
@@ -85,7 +86,7 @@ export const evaluateProctoringEvent = createServerFn({ method: "POST" })
       label = "multiple_faces_anomaly";
       confidence = 0.91;
     } else if (data.eventType === "HEAD_MOVEMENT" || (f.face_present === 1 && f.head_yaw_deviation >= 22)) {
-      score = Math.min(84, Math.round(38 + f.head_yaw_deviation * 0.85));
+      score = Math.min(75, Math.round(32 + f.head_yaw_deviation * 0.65));
       label = "gaze_pose_deviation";
       confidence = 0.86;
     } else if (f.face_present === 0 || data.eventType === "NO_FACE_DETECTED") {
@@ -93,11 +94,11 @@ export const evaluateProctoringEvent = createServerFn({ method: "POST" })
       label = "face_absent_anomaly";
       confidence = 0.87;
     } else if (data.eventType === "FULLSCREEN_EXIT" || f.fullscreen_exit_count >= 1) {
-      score = Math.min(86, 52 + f.fullscreen_exit_count * 8 + f.tab_switch_count * 4);
+      score = Math.min(90, 45 + f.fullscreen_exit_count * 10 + f.tab_switch_count * 4);
       label = "environment_boundary_exit";
       confidence = 0.9;
     } else if (data.eventType === "TAB_SWITCH" || f.tab_switch_count >= 2) {
-      score = Math.min(76, 36 + f.tab_switch_count * 7 + f.blur_count * 3);
+      score = Math.min(80, 34 + f.tab_switch_count * 8 + f.blur_count * 3);
       label = "focus_diversion_pattern";
       confidence = 0.84;
     } else if (data.eventType === "CLIPBOARD_ATTEMPT" || data.eventType === "CAMERA_LOST") {
@@ -171,7 +172,7 @@ export const adminCreateUser = createServerFn({ method: "POST" })
       _user_id: context.userId,
       _role: "admin",
     });
-    if (!isAdmin) throw new Error("Forbidden: admin role required");
+    if (!isAdmin) throw new Error("Only admins can create user accounts.");
 
     if (hasServiceRoleKey()) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -189,7 +190,7 @@ export const adminCreateUser = createServerFn({ method: "POST" })
       });
 
       if (error || !created.user) {
-        throw new Error(error?.message ?? "Failed to create user");
+        throw new Error(formatFriendlyError(error, "Could not create the user account. Please try again."));
       }
 
       const { error: clearError } = await supabaseAdmin.from("user_roles").delete().eq("user_id", created.user.id);
@@ -228,7 +229,7 @@ export const adminCreateUser = createServerFn({ method: "POST" })
     });
 
     if (signUpError || !signedUp.user) {
-      throw new Error(signUpError?.message ?? "Failed to create user");
+      throw new Error(formatFriendlyError(signUpError, "Could not create the user account. Please try again."));
     }
 
     if (Array.isArray(signedUp.user.identities) && signedUp.user.identities.length === 0) {
@@ -241,7 +242,7 @@ export const adminCreateUser = createServerFn({ method: "POST" })
       _status: "active",
     });
     if (accessErr) {
-      throw new Error(accessErr.message);
+      throw new Error(formatFriendlyError(accessErr, "Could not set account permissions."));
     }
 
     return {
@@ -274,7 +275,7 @@ export const adminBulkImportUsers = createServerFn({ method: "POST" })
       _user_id: context.userId,
       _role: "admin",
     });
-    if (!isAdmin) throw new Error("Forbidden: admin role required");
+    if (!isAdmin) throw new Error("Only admins can import user accounts.");
 
     const results: Array<{ row: number; email: string; ok: boolean; error?: string }> = [];
 
@@ -307,7 +308,12 @@ export const adminBulkImportUsers = createServerFn({ method: "POST" })
           },
         });
         if (error || !created.user) {
-          results.push({ row: i + 1, email: row.email, ok: false, error: error?.message ?? "Account creation failed" });
+          results.push({
+            row: i + 1,
+            email: row.email,
+            ok: false,
+            error: formatFriendlyError(error, "Could not create account"),
+          });
         } else {
           const { error: clearError } = await supabaseAdmin.from("user_roles").delete().eq("user_id", created.user.id);
           const { error: assignError } = clearError
@@ -364,12 +370,17 @@ export const adminBulkImportUsers = createServerFn({ method: "POST" })
       });
 
       if (error || !signedUp.user) {
-        results.push({ row: i + 1, email: row.email, ok: false, error: error?.message ?? "Account creation failed" });
+        results.push({
+          row: i + 1,
+          email: row.email,
+          ok: false,
+          error: formatFriendlyError(error, "Could not create account"),
+        });
         continue;
       }
 
       if (Array.isArray(signedUp.user.identities) && signedUp.user.identities.length === 0) {
-        results.push({ row: i + 1, email: row.email, ok: false, error: "Email already registered" });
+        results.push({ row: i + 1, email: row.email, ok: false, error: "An account with this email already exists." });
         continue;
       }
 
@@ -380,7 +391,12 @@ export const adminBulkImportUsers = createServerFn({ method: "POST" })
       });
 
       if (accessErr) {
-        results.push({ row: i + 1, email: row.email, ok: false, error: accessErr.message });
+        results.push({
+          row: i + 1,
+          email: row.email,
+          ok: false,
+          error: formatFriendlyError(accessErr, "Could not set account permissions."),
+        });
       } else {
         results.push({ row: i + 1, email: row.email, ok: true });
       }
@@ -403,14 +419,14 @@ export const adminUpdateUserRole = createServerFn({ method: "POST" })
       _user_id: context.userId,
       _role: "admin",
     });
-    if (!isAdmin) throw new Error("Forbidden: admin role required");
+    if (!isAdmin) throw new Error("Only admins can change user roles.");
 
     const { error } = await context.supabase.rpc("set_user_access", {
       _target: data.targetUserId,
       _role: data.role,
       ...(data.status ? { _status: data.status } : {}),
     });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(formatFriendlyError(error, "Could not update user access."));
     return { ok: true };
   });
 
@@ -432,7 +448,7 @@ export const adminEditUser = createServerFn({ method: "POST" })
       _user_id: context.userId,
       _role: "admin",
     });
-    if (roleError || !authorized) throw new Error("Forbidden: admin role required");
+    if (roleError || !authorized) throw new Error("Only admins can edit user profiles.");
     const { error } = await context.supabase
       .from("profiles")
       .update({
@@ -444,7 +460,7 @@ export const adminEditUser = createServerFn({ method: "POST" })
       .eq("id", data.targetUserId)
       .select("id")
       .single();
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(formatFriendlyError(error, "Could not save user details."));
 
     if (hasServiceRoleKey()) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -468,9 +484,9 @@ export const adminDeleteUser = createServerFn({ method: "POST" })
       _user_id: context.userId,
       _role: "admin",
     });
-    if (roleError || !authorized) throw new Error("Forbidden: admin role required");
+    if (roleError || !authorized) throw new Error("Only admins can delete user accounts.");
     if (data.targetUserId === context.userId) {
-      throw new Error("You cannot delete your own administrator account.");
+      throw new Error("You cannot delete your own admin account.");
     }
 
     const [{ count: courseCount }, { count: attemptCount }, { data: targetProfile }] = await Promise.all([
@@ -479,16 +495,16 @@ export const adminDeleteUser = createServerFn({ method: "POST" })
       context.supabase.from("profiles").select("email").eq("id", data.targetUserId).maybeSingle(),
     ]);
     if ((courseCount ?? 0) > 0 || (attemptCount ?? 0) > 0) {
-      throw new Error("This account has courses or exam attempts and cannot be deleted. Deactivate it instead to preserve records.");
+      throw new Error("This account has courses or exam attempts and cannot be deleted. Deactivate it instead to keep records safe.");
     }
 
     if (!hasServiceRoleKey()) {
-      throw new Error("Permanent deletion requires SUPABASE_SERVICE_ROLE_KEY on the server. Use Deactivate instead to disable this account.");
+      throw new Error("Permanent deletion is unavailable right now. Use Deactivate instead to disable this account.");
     }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error: deleteErr } = await supabaseAdmin.auth.admin.deleteUser(data.targetUserId);
-    if (deleteErr) throw new Error(deleteErr.message);
+    if (deleteErr) throw new Error(formatFriendlyError(deleteErr, "Could not delete the user account."));
 
     await supabaseAdmin.from("audit_logs").insert({
       actor_id: context.userId,
@@ -518,7 +534,7 @@ export const getAuthorizedEvidenceUrl = createServerFn({ method: "POST" })
       .maybeSingle();
 
     if (error || !ev) {
-      throw new Error("Forbidden or evidence not found");
+      throw new Error("You do not have access to this photo, or it could not be found.");
     }
 
     await context.supabase.rpc("log_evidence_view", { _evidence: ev.id });
@@ -530,7 +546,7 @@ export const getAuthorizedEvidenceUrl = createServerFn({ method: "POST" })
         .createSignedUrl(ev.storage_path, 120);
 
       if (signErr || !signed?.signedUrl) {
-        throw new Error("Could not sign evidence URL");
+        throw new Error("Could not open this photo right now.");
       }
 
       return { signedUrl: signed.signedUrl };
@@ -541,7 +557,7 @@ export const getAuthorizedEvidenceUrl = createServerFn({ method: "POST" })
       .createSignedUrl(ev.storage_path, 120);
 
     if (signErr || !signed?.signedUrl) {
-      throw new Error(signErr?.message ?? "Could not sign evidence URL");
+      throw new Error(formatFriendlyError(signErr, "Could not open this photo right now."));
     }
 
     return { signedUrl: signed.signedUrl };

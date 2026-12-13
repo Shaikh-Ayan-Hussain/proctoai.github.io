@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
@@ -20,23 +21,33 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { formatAuthEmailError, isEmailNotConfirmedError, normalizeEmail } from "@/lib/auth-email-helpers";
+import { formatFriendlyError } from "@/lib/friendly-errors";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 const ROLES = [
   { id: "student" as const, label: "Student", icon: GraduationCap, hint: "student@university.edu" },
-  { id: "teacher" as const, label: "Teacher", icon: UserCog, hint: "faculty@university.edu" },
+  { id: "teacher" as const, label: "Teacher", icon: UserCog, hint: "teacher@university.edu" },
   { id: "admin" as const, label: "Admin", icon: ShieldCheck, hint: "admin@university.edu" },
 ];
+
+function roleDisplayName(role: "student" | "teacher" | "admin") {
+  if (role === "admin") return "Admin";
+  if (role === "teacher") return "Teacher";
+  return "Student";
+}
 
 export function LoginForm({
   role: initialRole = "student",
   verified = false,
+  mismatchNotice,
 }: {
   role?: "student" | "teacher" | "admin";
   verified?: boolean;
+  mismatchNotice?: string;
 }) {
   const navigate = useNavigate();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [selectedRole, setSelectedRole] = useState<"student" | "teacher" | "admin">(initialRole);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -45,14 +56,24 @@ export function LoginForm({
   const [submitting, setSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
   const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(mismatchNotice ?? null);
+
+  function switchLoginRole(nextRole: "student" | "teacher" | "admin") {
+    setErrorMsg(null);
+    setSelectedRole(nextRole);
+    if (pathname === "/teacher/login" || pathname === "/admin/login") {
+      if (nextRole === "teacher") navigate({ to: "/teacher/login" });
+      else if (nextRole === "admin") navigate({ to: "/admin/login" });
+      else navigate({ to: "/login", search: { role: "student" } });
+    }
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
     setUnconfirmedEmail(null);
     if (!email.trim() || !password) {
-      setErrorMsg("Enter both email address and password.");
+      setErrorMsg("Please enter both your email address and password.");
       return;
     }
     setSubmitting(true);
@@ -67,16 +88,19 @@ export function LoginForm({
           setUnconfirmedEmail(normalized);
           setErrorMsg("Your email address is not verified yet. Please verify your email before signing in.");
         } else {
-          setErrorMsg(error.message);
+          setErrorMsg(formatFriendlyError(error, "Incorrect email or password. Please try again."));
         }
         return;
       }
 
       const { data: actualRole, error: roleError } = await supabase.rpc("get_my_role");
-      if (roleError || !actualRole) { await supabase.auth.signOut(); setErrorMsg("Your account has no authorized role. Contact your administrator."); return; }
+      if (roleError || !actualRole) {
+        await supabase.auth.signOut();
+        setErrorMsg("Your account does not have access yet. Please contact your admin.");
+        return;
+      }
       const role = actualRole === "admin" || actualRole === "teacher" ? actualRole : "student";
 
-      // Check deactivated status (FR-09)
       const { data: userData } = await supabase.auth.getUser();
       if (userData.user) {
         const { data: prof } = await supabase
@@ -86,22 +110,41 @@ export function LoginForm({
           .maybeSingle();
         if (prof?.status === "inactive") {
           await supabase.auth.signOut();
-          setErrorMsg("Your account is deactivated. Contact your institution administrator.");
+          setErrorMsg("Your account is deactivated. Please contact your admin.");
           return;
         }
       }
 
+      // Block login if user tried to log in on the wrong role's login page
       if (role !== selectedRole) {
-        toast.info(`Signed in as ${role}. Redirecting to your authorized portal.`);
-      } else {
-        toast.success("Welcome back to ProctoAI");
+        await supabase.auth.signOut();
+        setPassword("");
+        const actualLabel = roleDisplayName(role);
+        const attemptedLabel = roleDisplayName(selectedRole);
+        const msg = `You are a ${actualLabel}. You cannot sign in on the ${attemptedLabel} Login page. Please sign in on the ${actualLabel} Login page below.`;
+        setErrorMsg(msg);
+        toast.error(msg);
+
+        if (role === "teacher") {
+          setSelectedRole("teacher");
+          navigate({ to: "/teacher/login", search: { mismatch: msg } });
+        } else if (role === "admin") {
+          setSelectedRole("admin");
+          navigate({ to: "/admin/login", search: { mismatch: msg } });
+        } else {
+          setSelectedRole("student");
+          navigate({ to: "/login", search: { role: "student", mismatch: msg } });
+        }
+        return;
       }
+
+      toast.success("Welcome back to ProctoAI!");
 
       if (role === "admin") navigate({ to: "/admin" });
       else if (role === "teacher") navigate({ to: "/teacher" });
       else navigate({ to: "/student" });
     } catch (error) {
-      setErrorMsg(error instanceof Error ? error.message : "Sign in failed. Please try again.");
+      setErrorMsg(formatFriendlyError(error, "Sign in failed. Please check your details and try again."));
     } finally {
       setSubmitting(false);
     }
@@ -120,13 +163,19 @@ export function LoginForm({
         setErrorMsg(formatAuthEmailError(error.message));
         return;
       }
-      toast.success("Verification email sent. Check your inbox and Spam folder.");
+      toast.success("Verification email sent. Check your Inbox and Spam folder.");
     } finally {
       setResending(false);
     }
   }
 
-  const activeRoleMeta = ROLES.find((r) => r.id === selectedRole) ?? { id: "student", label: "Student", icon: GraduationCap, hint: "student@university.edu" };
+  const activeRoleMeta =
+    ROLES.find((r) => r.id === selectedRole) ?? {
+      id: "student",
+      label: "Student",
+      icon: GraduationCap,
+      hint: "student@university.edu",
+    };
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-4 sm:p-6">
@@ -135,7 +184,7 @@ export function LoginForm({
         <div className="flex flex-col justify-between p-6 sm:p-10">
           <div>
             <div className="flex items-center justify-between">
-              <ProctoLogo subtitle="Assessment Integrity" size="sm" />
+              <ProctoLogo subtitle="Online Exam Portal" size="sm" />
               <Link
                 to="/"
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary"
@@ -146,10 +195,14 @@ export function LoginForm({
             </div>
 
             <div className="mt-8">
-              <div className="text-[11px] font-semibold tracking-wider text-primary uppercase">Secure Portal Access</div>
-              <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{selectedRole === "student" ? "Welcome Back" : `${activeRoleMeta.label} Sign In`}</h1>
+              <div className="text-[11px] font-semibold tracking-wider text-primary uppercase">
+                {activeRoleMeta.label} Login
+              </div>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                {`${activeRoleMeta.label} Sign In`}
+              </h1>
               <p className="mt-1.5 text-sm text-muted-foreground">
-                Select your institutional role and sign in to your ProctoAI workspace.
+                Choose your role below and sign in with your {activeRoleMeta.label.toLowerCase()} email and password.
               </p>
             </div>
 
@@ -161,7 +214,7 @@ export function LoginForm({
                   aria-pressed={selectedRole === r.id}
                   key={r.id}
                   type="button"
-                  onClick={() => setSelectedRole(r.id)}
+                  onClick={() => switchLoginRole(r.id)}
                   className={cn(
                     "flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition-all",
                     selectedRole === r.id
@@ -179,7 +232,7 @@ export function LoginForm({
               {verified && (
                 <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success-soft px-3 py-2 text-xs font-medium text-foreground">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
-                  <span>Email verified! Sign in with your account credentials below.</span>
+                  <span>Email verified! Please sign in with your email and password below.</span>
                 </div>
               )}
               <div className="space-y-1.5">
@@ -219,7 +272,8 @@ export function LoginForm({
                     required
                   />
                   <Button
-                    size="icon" variant="ghost"
+                    size="icon"
+                    variant="ghost"
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
                     className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
@@ -236,16 +290,28 @@ export function LoginForm({
                   Remember Me
                 </label>
                 <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[11px] font-medium text-brand-soft-foreground">
-                  RBAC Enforced
+                  {activeRoleMeta.label} Account Only
                 </span>
               </div>
 
               {errorMsg && (
-                <div className="space-y-2 rounded-lg border border-destructive/30 bg-danger-soft px-3 py-2.5 text-xs font-medium text-destructive">
-                  <p>{errorMsg}</p>
+                <div
+                  role="alert"
+                  className="space-y-2 rounded-lg border border-destructive/30 bg-danger-soft px-3 py-2.5 text-xs font-medium text-destructive"
+                >
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <p>{errorMsg}</p>
+                  </div>
                   {unconfirmedEmail && (
                     <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                      <Button type="button" size="sm" variant="outline" disabled={resending} onClick={handleResendVerification}>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={resending}
+                        onClick={handleResendVerification}
+                      >
                         <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
                         {resending ? "Sending..." : "Resend Verification Email"}
                       </Button>
@@ -265,53 +331,55 @@ export function LoginForm({
           </div>
 
           <div className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5 text-xs">
-            <span className="text-muted-foreground">{selectedRole === "student" ? "New student to ProctoAI?" : "Staff accounts are provided by your administrator."}</span>
+            <span className="text-muted-foreground">
+              {selectedRole === "student" ? "New student to ProctoAI?" : "Teacher & Admin accounts are created by Admin."}
+            </span>
             <Link to="/register" className="font-semibold text-primary hover:underline">
               Create Student Account →
             </Link>
           </div>
         </div>
 
-        {/* Right: Brand Telemetry Panel */}
+        {/* Right: Friendly Overview Panel */}
         <div className="procto-hero-banner hidden flex-col justify-between p-10 lg:flex">
           <div className="flex items-center justify-between text-xs font-medium opacity-90">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-foreground/15 px-3 py-1">
               <span className="h-1.5 w-1.5 rounded-full bg-primary-foreground animate-pulse" />
-              LIVE TELEMETRY ENGINE
+              LIVE EXAM MONITORING
             </span>
-            <span>Server-Synced Security</span>
+            <span>Safe & Easy</span>
           </div>
 
           <div className="rounded-2xl bg-card p-6 text-foreground shadow-xl">
             <div className="flex items-center justify-between">
               <div>
-                <div className="text-sm font-bold">CS-401 Midterm</div>
-                <div className="text-xs text-muted-foreground">248 Active Candidates</div>
+                <div className="text-sm font-bold">CS-401 Midterm Exam</div>
+                <div className="text-xs text-muted-foreground">248 Active Students</div>
               </div>
               <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-primary">
-                98.4% Integrity
+                98.4% Clear
               </span>
             </div>
             <div className="mt-5 grid grid-cols-3 gap-3">
               <div className="rounded-xl bg-background p-3">
-                <div className="text-[11px] text-muted-foreground">Verified</div>
+                <div className="text-[11px] text-muted-foreground">Camera OK</div>
                 <div className="mt-1 text-xl font-bold tnum">242</div>
               </div>
               <div className="rounded-xl bg-background p-3">
-                <div className="text-[11px] text-muted-foreground">Flagged</div>
+                <div className="text-[11px] text-muted-foreground">Warnings</div>
                 <div className="mt-1 text-xl font-bold text-primary tnum">06</div>
               </div>
               <div className="rounded-xl bg-background p-3">
-                <div className="text-[11px] text-muted-foreground">Grace Sync</div>
-                <div className="mt-1 text-xl font-bold tnum">30s</div>
+                <div className="text-[11px] text-muted-foreground">Auto-Save</div>
+                <div className="mt-1 text-xl font-bold tnum">On</div>
               </div>
             </div>
           </div>
 
           <div>
-            <h2 className="text-2xl font-bold tracking-tight">Smarter Exams. Secure Assessments.</h2>
+            <h2 className="text-2xl font-bold tracking-tight">Simple Exams. Fair Results.</h2>
             <div className="mt-4 grid grid-cols-3 gap-2.5 text-xs">
-              {["AI-Assisted Monitoring", "Consent-First Privacy", "Human Review Gate"].map((label) => (
+              {["Camera Monitoring", "Privacy Protected", "Teacher Final Review"].map((label) => (
                 <div key={label} className="rounded-xl bg-primary-foreground/12 p-3 font-medium">
                   {label}
                 </div>

@@ -34,8 +34,7 @@ function StudentLayout() {
           <ShieldAlert className="mx-auto h-10 w-10 text-destructive" />
           <h1 className="text-xl font-bold">403 — Student Portal Restricted</h1>
           <p className="text-sm text-muted-foreground">
-            Your account holds the <span className="font-semibold capitalize">{profile.role}</span> role. Please use your
-            authorized portal.
+            You are signed in as a <span className="font-semibold capitalize">{profile.role}</span>. Please open your own portal instead.
           </p>
           <Button asChild>
             <Link to={home}>Go to {profile.role === "admin" ? "Admin" : "Teacher"} Portal</Link>

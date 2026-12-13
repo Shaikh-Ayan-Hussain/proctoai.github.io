@@ -5,9 +5,11 @@ import {
   canTransitionAttempt,
   computeAttemptDeadlines,
   computeLetterGrade,
+  getDisplayAttemptStatus,
   validateExamSchedule,
   validatePasswordPolicy,
 } from "@/lib/proctoai-domain";
+import { formatAuditDetails, formatFriendlyError } from "@/lib/friendly-errors";
 
 describe("ProctoAI domain rules", () => {
   it("computes browser sub-score with per-event count caps and AI fallback (Section 7.1)", () => {
@@ -121,5 +123,33 @@ describe("ProctoAI domain rules", () => {
         hasExistingAppeal: false,
       }).allowed,
     ).toBe(false);
+  });
+
+  it("maps student and staff attempt statuses cleanly (Test Attempting -> Attempted -> Graded/Published)", () => {
+    expect(getDisplayAttemptStatus("InProgress", { forStudent: true })).toBe("Test Attempting");
+    expect(getDisplayAttemptStatus("Flagged", { submittedAt: null, forStudent: true })).toBe("Test Attempting");
+    expect(getDisplayAttemptStatus("Submitted", { forStudent: true })).toBe("Attempted");
+    expect(getDisplayAttemptStatus("PendingManualGrading", { forStudent: true })).toBe("Attempted");
+    expect(getDisplayAttemptStatus("Graded", { isPublished: false, forStudent: true })).toBe("Attempted");
+    expect(getDisplayAttemptStatus("Graded", { isPublished: false, forStudent: false })).toBe("Graded");
+    expect(getDisplayAttemptStatus("Published", { isPublished: true, forStudent: true })).toBe("Graded");
+    expect(getDisplayAttemptStatus("Published", { isPublished: true, forStudent: false })).toBe("Published");
+  });
+
+  it("converts raw Postgres/Supabase constraints into plain-English messages and formats audit details", () => {
+    expect(
+      formatFriendlyError({
+        code: "23505",
+        message: 'duplicate key value violates unique constraint "enrollments_course_id_student_id_key"',
+      }),
+    ).toBe("This student is already enrolled in this course.");
+
+    expect(
+      formatFriendlyError({ message: 'syntax error at or near "SELECT" on relation "attempts"' }, "Action failed."),
+    ).toBe("Action failed.");
+
+    expect(
+      formatAuditDetails("user.created", { email: "alex@school.edu", role: "student" }),
+    ).toBe("Created a student account for alex@school.edu.");
   });
 });

@@ -8,6 +8,7 @@ import { format } from "date-fns";
 import { StatusPill } from "@/components/proctoai-brand";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { formatFriendlyError } from "@/lib/friendly-errors";
 import { staffWorkspaceQuery } from "@/lib/teacher-queries";
 import { useAuthProfile } from "@/routes/_authenticated/route";
 import { toast } from "sonner";
@@ -18,32 +19,44 @@ export function StaffExamManager() {
   const { data } = useQuery(staffWorkspaceQuery(profile.id, profile.role === "admin"));
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
-  const exams = (data?.exams ?? []).filter((ex) => (!search || ex.title.toLowerCase().includes(search.toLowerCase())) && (status === "all" || ex.status === status));
+  const exams = (data?.exams ?? []).filter(
+    (ex) => (!search || ex.title.toLowerCase().includes(search.toLowerCase())) && (status === "all" || ex.status === status),
+  );
   const courseMap = new Map((data?.courses ?? []).map((c) => [c.id, c]));
   const attempts = data?.attempts ?? [];
 
   async function handlePublish(examId: string) {
     const { error } = await supabase.rpc("publish_exam", { _exam: examId });
-    if (error) { toast.error(error.message); return; }
-    toast.success("Exam published");
+    if (error) {
+      toast.error(formatFriendlyError(error, "Could not publish this exam."));
+      return;
+    }
+    toast.success("Exam published.");
     queryClient.invalidateQueries({ queryKey: ["staff"] });
   }
 
   async function handleDuplicate(ex: (typeof exams)[number]) {
     const { error } = await supabase.rpc("duplicate_staff_exam", { _source: ex.id });
-    if (error) { toast.error(error.message); return; }
-    toast.success("Exam duplicated as draft");
+    if (error) {
+      toast.error(formatFriendlyError(error, "Could not copy this exam."));
+      return;
+    }
+    toast.success("Exam copied as a draft.");
     queryClient.invalidateQueries({ queryKey: ["staff"] });
   }
 
   async function handleDelete(examId: string) {
-    if (!window.confirm("Delete this exam? Exams with attempts cannot be deleted.")) return;
+    if (!window.confirm("Delete this exam? Exams that students already started cannot be deleted.")) return;
     const { error } = await supabase.from("exams").delete().eq("id", examId);
     if (error) {
-      toast.error(error.code === "23503" ? "Exams with student attempts cannot be deleted." : error.message);
+      toast.error(
+        error.code === "23503"
+          ? "Students have already attempted this exam, so it cannot be deleted."
+          : formatFriendlyError(error, "Could not delete this exam."),
+      );
       return;
     }
-    toast.success("Exam deleted");
+    toast.success("Exam deleted.");
     queryClient.invalidateQueries({ queryKey: ["staff"] });
   }
 
@@ -52,19 +65,44 @@ export function StaffExamManager() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Manage Exams</h1>
-          <p className="text-sm text-muted-foreground">Schedule, publish, duplicate, or manage your examinations.</p>
+          <p className="text-sm text-muted-foreground">Create, publish, copy, or close your course exams.</p>
         </div>
-        <Button asChild><Link to={profile.role === "admin" ? "/admin/create-exam" : "/teacher/create-exam"}><FilePlus2 className="mr-1.5 h-4 w-4" />Create Exam</Link></Button>
+        <Button asChild>
+          <Link to="/teacher/create-exam">
+            <FilePlus2 className="mr-1.5 h-4 w-4" />
+            Create Exam
+          </Link>
+        </Button>
       </div>
-      <div className="flex flex-wrap gap-3"><Input aria-label="Search exams" placeholder="Search exams..." value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-sm" /><Select value={status} onValueChange={setStatus}><SelectTrigger className="w-44"><SelectValue /></SelectTrigger><SelectContent>{["all","draft","published","closed"].map((s) => <SelectItem key={s} value={s}>{s === "all" ? "All statuses" : s}</SelectItem>)}</SelectContent></Select></div>
+      <div className="flex flex-wrap gap-3">
+        <Input
+          aria-label="Search exams"
+          placeholder="Search exams..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="max-w-sm"
+        />
+        <Select value={status} onValueChange={setStatus}>
+          <SelectTrigger className="w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {["all", "draft", "published", "closed"].map((s) => (
+              <SelectItem key={s} value={s}>
+                {s === "all" ? "All statuses" : s}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <div className="procto-card overflow-x-auto">
         <table className="w-full min-w-[780px] text-left text-sm">
           <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground uppercase">
             <tr>
-              <th className="px-5 py-3">Exam Name</th>
+              <th className="px-5 py-3">Exam</th>
               <th className="px-5 py-3">Course</th>
-              <th className="px-5 py-3">Window</th>
-              <th className="px-5 py-3">Duration / Marks</th>
+              <th className="px-5 py-3">Start Time</th>
+              <th className="px-5 py-3">Time / Marks</th>
               <th className="px-5 py-3">Attempts</th>
               <th className="px-5 py-3">Status</th>
               <th className="px-5 py-3 text-right">Actions</th>
@@ -72,7 +110,11 @@ export function StaffExamManager() {
           </thead>
           <tbody className="divide-y divide-border">
             {exams.length === 0 ? (
-              <tr><td colSpan={7} className="px-5 py-10 text-center text-muted-foreground">No exams created yet.</td></tr>
+              <tr>
+                <td colSpan={7} className="px-5 py-10 text-center text-muted-foreground">
+                  No exams created yet.
+                </td>
+              </tr>
             ) : (
               exams.map((ex) => {
                 const c = courseMap.get(ex.course_id);
@@ -82,23 +124,49 @@ export function StaffExamManager() {
                     <td className="px-5 py-3.5 font-semibold">{ex.title}</td>
                     <td className="px-5 py-3.5 text-muted-foreground">{c ? `${c.course_code} — ${c.course_name}` : "—"}</td>
                     <td className="px-5 py-3.5 text-xs text-muted-foreground tnum">{format(new Date(ex.start_time), "MMM d, h:mm a")}</td>
-                    <td className="px-5 py-3.5 text-xs tnum">{ex.duration_minutes}m • {ex.total_marks} pts</td>
+                    <td className="px-5 py-3.5 text-xs tnum">
+                      {ex.duration_minutes}m • {ex.total_marks} pts
+                    </td>
                     <td className="px-5 py-3.5 tnum">{attCount}</td>
-                    <td className="px-5 py-3.5"><StatusPill status={ex.status} /></td>
+                    <td className="px-5 py-3.5">
+                      <StatusPill status={ex.status} />
+                    </td>
                     <td className="px-5 py-3.5 text-right">
                       <div className="inline-flex items-center gap-1.5">
                         {attCount > 0 ? (
-                          <Button size="icon" variant="ghost" disabled aria-label="Edit exam locked after attempts"><Pencil className="h-4 w-4" /></Button>
+                          <Button size="icon" variant="ghost" disabled aria-label="Edit exam locked after attempts">
+                            <Pencil className="h-4 w-4" />
+                          </Button>
                         ) : (
-                          <Button size="icon" variant="ghost" asChild><Link to={profile.role === "admin" ? "/admin/edit-exam" : "/teacher/edit-exam"} search={{ id: ex.id }} aria-label="Edit exam"><Pencil className="h-4 w-4" /></Link></Button>
-                        )}
-                        {ex.status === "published" && <Button size="sm" variant="outline" onClick={async () => { const {error} = await supabase.from("exams").update({status:"closed"}).eq("id",ex.id); if(error) toast.error(error.message); else { toast.success("Exam closed"); void queryClient.invalidateQueries({queryKey:["staff"]}); } }}>Close</Button>}
-                        {ex.status === "draft" && (
-                          <Button size="sm" variant="outline" onClick={() => void handlePublish(ex.id)}>
-                            <Send className="mr-1 h-3.5 w-3.5" />Publish
+                          <Button size="icon" variant="ghost" asChild>
+                            <Link to="/teacher/edit-exam" search={{ id: ex.id }} aria-label="Edit exam">
+                              <Pencil className="h-4 w-4" />
+                            </Link>
                           </Button>
                         )}
-                        <Button size="icon" variant="ghost" aria-label="Duplicate exam" onClick={() => void handleDuplicate(ex)}>
+                        {ex.status === "published" && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={async () => {
+                              const { error } = await supabase.from("exams").update({ status: "closed" }).eq("id", ex.id);
+                              if (error) toast.error(formatFriendlyError(error, "Could not close this exam."));
+                              else {
+                                toast.success("Exam closed.");
+                                void queryClient.invalidateQueries({ queryKey: ["staff"] });
+                              }
+                            }}
+                          >
+                            Close
+                          </Button>
+                        )}
+                        {ex.status === "draft" && (
+                          <Button size="sm" variant="outline" onClick={() => void handlePublish(ex.id)}>
+                            <Send className="mr-1 h-3.5 w-3.5" />
+                            Publish
+                          </Button>
+                        )}
+                        <Button size="icon" variant="ghost" aria-label="Copy exam" onClick={() => void handleDuplicate(ex)}>
                           <Copy className="h-4 w-4" />
                         </Button>
                         <Button size="icon" variant="ghost" aria-label="Delete exam" onClick={() => void handleDelete(ex.id)}>

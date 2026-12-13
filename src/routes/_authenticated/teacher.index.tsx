@@ -5,6 +5,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { format } from "date-fns";
 import { HumanReviewNotice, RiskBadge, StatusPill } from "@/components/proctoai-brand";
 import { Button } from "@/components/ui/button";
+import { getDisplayAttemptStatus } from "@/lib/proctoai-domain";
 import { staffWorkspaceQuery } from "@/lib/teacher-queries";
 import { useAuthProfile } from "@/routes/_authenticated/route";
 
@@ -12,9 +13,9 @@ export const Route = createFileRoute("/_authenticated/teacher/")({
   head: () => ({
     meta: [
       { title: "Teacher Dashboard — ProctoAI" },
-      { name: "description", content: "Create exams, monitor live sessions, review alerts, and publish student grades." },
+      { name: "description", content: "Create exams, watch live sessions, check alerts, and share student grades." },
       { property: "og:title", content: "Teacher Dashboard — ProctoAI" },
-      { property: "og:description", content: "Educator examination and proctoring cockpit." },
+      { property: "og:description", content: "Teacher dashboard for exams and monitoring." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -48,7 +49,7 @@ function TeacherDashboard() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Welcome back, {profile.full_name}!</h1>
-          <p className="text-sm text-muted-foreground">Monitor examination integrity, review alerts, and manage assessments.</p>
+          <p className="text-sm text-muted-foreground">Create exams, watch live sessions, and grade student work.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" asChild><Link to="/teacher/monitoring">Live Monitoring</Link></Button>
@@ -58,10 +59,10 @@ function TeacherDashboard() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { label: "Total Exams Created", value: exams.length, icon: ClipboardList },
-          { label: "Scheduled Exams", value: scheduledExams.length, icon: FilePlus2 },
-          { label: "Active Exams", value: activeExams.length, icon: Radio },
-          { label: "Completed Exams", value: completedExams.length, icon: CheckCircle2 },
+          { label: "Total Exams", value: exams.length, icon: ClipboardList },
+          { label: "Upcoming Exams", value: scheduledExams.length, icon: FilePlus2 },
+          { label: "Open Now", value: activeExams.length, icon: Radio },
+          { label: "Finished Exams", value: completedExams.length, icon: CheckCircle2 },
         ].map((k) => (
           <div key={k.label} className="procto-card p-5">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -78,12 +79,12 @@ function TeacherDashboard() {
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="procto-card p-5 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-semibold">Recent & Upcoming Examinations</h2>
+            <h2 className="text-base font-semibold">Recent & Upcoming Exams</h2>
             <Link to="/teacher/exams" className="text-xs font-semibold text-primary hover:underline">Manage All</Link>
           </div>
           {exams.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-              Create your first course and examination to get started.
+              Once an admin assigns you a course, you can create your first exam here.
             </div>
           ) : (
             <div className="space-y-3">
@@ -106,13 +107,13 @@ function TeacherDashboard() {
           <div className="mb-4 flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-base font-semibold">
               <AlertTriangle className="h-4 w-4 text-warning" />
-              Flagged Attempts Queue
+              Flagged Sessions to Check
             </h2>
-            <Link to="/teacher/alerts" className="text-xs font-semibold text-primary hover:underline">Review All</Link>
+            <Link to="/teacher/alerts" className="text-xs font-semibold text-primary hover:underline">Check All</Link>
           </div>
           {flaggedAttempts.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-              No flagged attempts requiring review right now.
+              No flagged exam sessions to check right now.
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -120,7 +121,15 @@ function TeacherDashboard() {
                 <div key={a.id} className="flex items-center justify-between rounded-xl border border-border bg-background p-3.5">
                   <div>
                     <div className="text-sm font-semibold">{a.student?.full_name ?? "Student"}</div>
-                    <div className="text-xs text-muted-foreground">{a.status}</div>
+                    <div className="mt-0.5">
+                      <StatusPill
+                        status={getDisplayAttemptStatus(a.status, {
+                          submittedAt: a.submitted_at,
+                          isPublished: a.status === "Published",
+                          forStudent: false,
+                        })}
+                      />
+                    </div>
                   </div>
                   <RiskBadge level={a.risk_level} score={a.risk_score} />
                 </div>
@@ -131,10 +140,10 @@ function TeacherDashboard() {
       </div>
 
       <div className="procto-card p-5">
-        <h2 className="mb-4 text-base font-semibold">Exam Performance Overview (Average %)</h2>
+        <h2 className="mb-4 text-base font-semibold">Average Exam Scores (%)</h2>
         {perfData.length === 0 ? (
           <div className="flex h-44 items-center justify-center rounded-xl border border-dashed border-border text-sm text-muted-foreground">
-            Performance analytics appear once students submit graded exams.
+            Score charts appear after students finish exams and receive grades.
           </div>
         ) : (
           <div className="h-56">

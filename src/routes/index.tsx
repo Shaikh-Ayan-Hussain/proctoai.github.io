@@ -53,38 +53,38 @@ export const Route = createFileRoute("/")({
 const FEATURES = [
   {
     icon: Eye,
-    title: "AI-Assisted Proctoring",
-    desc: "Consented periodic frame checks and behavioral risk scoring assist educators with clear, timestamped review indicators.",
+    title: "Smart Exam Monitoring",
+    desc: "With student permission, camera checks and browser tracking give teachers clear alerts to review.",
     span: "md:col-span-2",
   },
   {
     icon: Lock,
-    title: "Secure Online Exams",
-    desc: "Forced fullscreen mode, server-synced countdown timer, randomized questions, and server-side-only answer keys.",
+    title: "Safe Online Exams",
+    desc: "Fullscreen exam mode, live countdown timer, mixed questions, and hidden answer keys.",
     span: "",
   },
   {
     icon: Radio,
-    title: "Real-Time Monitoring",
-    desc: "Live session telemetry showing camera health, connection stability, tab switches, and prioritized incident dockets.",
+    title: "Live Session Tracking",
+    desc: "See active exam rooms, camera status, tab switches, and fullscreen exits in real time.",
     span: "",
   },
   {
     icon: ClipboardCheck,
-    title: "Automated Result Management",
-    desc: "Instant MCQ and True/False grading, optional short-answer scoring, configurable grade scales, and dual-path publishing.",
+    title: "Fast Auto-Grading",
+    desc: "Automatic grading for multiple-choice and true/false questions, plus manual grading for short answers.",
     span: "",
   },
   {
     icon: Users,
-    title: "Student Management",
-    desc: "Role-based onboarding, bulk CSV roster import, course enrollment governance, and controlled retake grants.",
+    title: "Easy Student Setup",
+    desc: "Simple sign-in for students, teachers, and admins with easy course enrollment.",
     span: "",
   },
   {
     icon: BarChart3,
-    title: "Exam Analytics",
-    desc: "Cohort score distributions, pass rates, department integrity benchmarks, and CSV/HTML forensic audit exports.",
+    title: "Clear Exam Reports",
+    desc: "View class averages, pass rates, and download student result sheets anytime.",
     span: "md:col-span-2",
   },
 ];
@@ -95,9 +95,9 @@ const PORTALS = [
     tab: "student" as const,
     icon: GraduationCap,
     points: [
-      "View available and upcoming exams with live schedule status",
-      "Distraction-free exam room with auto-save & offline grace sync",
-      "Published scores, letter grades, and 7-day appeal workflow",
+      "See upcoming and open exams with clear start times",
+      "Take exams in fullscreen with automatic answer saving",
+      "View published grades and request a review if needed",
     ],
   },
   {
@@ -105,9 +105,9 @@ const PORTALS = [
     tab: "teacher" as const,
     icon: Eye,
     points: [
-      "Create exams, manage question banks, and randomize papers",
-      "Monitor live sessions, inspect timelines, and review alerts",
-      "Record review decisions, publish results, and export reports",
+      "Create exams, add questions, and mix question order",
+      "Watch live exam sessions and check any alerts or photos",
+      "Grade answers, share results, and download reports",
     ],
   },
   {
@@ -115,9 +115,9 @@ const PORTALS = [
     tab: "admin" as const,
     icon: ShieldCheck,
     points: [
-      "Manage students, faculty, courses, and bulk CSV enrollments",
-      "Configure risk weights, thresholds, camera policy, and grade scale",
-      "Audit trails, 30-day evidence retention, legal holds, and analytics",
+      "Add students and teachers, and create courses",
+      "View overall results across all courses and exams",
+      "Adjust risk score settings and view activity logs",
     ],
   },
 ];
@@ -200,16 +200,16 @@ function Index() {
           <div className="space-y-6 lg:col-span-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-brand-soft px-3.5 py-1.5 text-xs font-semibold tracking-wider text-brand-soft-foreground uppercase">
               <span className="h-2 w-2 rounded-full bg-primary animate-pulse" />
-              AI-POWERED EXAMINATION PLATFORM
+              SMART ONLINE EXAM PLATFORM
             </div>
             <h1 className="text-4xl leading-[1.1] font-extrabold tracking-tight text-foreground sm:text-5xl lg:text-6xl">
-              <SplitText text="Smarter Exams." />
+              <SplitText text="Simple Exams." />
               <br />
-              <SplitText text="Secure Assessments." wordClassName="procto-gradient-text" startDelay={0.18} />
+              <SplitText text="Fair Monitoring." wordClassName="procto-gradient-text" startDelay={0.18} />
             </h1>
             <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-              Transform online examinations with intelligent monitoring, secure assessments, real-time insights, and
-              simplified examination management — all in one platform.
+              Run online exams with easy question setup, fullscreen test mode, helpful camera checks, and fast grading
+              — all in one simple place.
             </p>
             <div className="flex flex-wrap items-center gap-3.5 pt-1">
               <Magnet>
@@ -224,16 +224,16 @@ function Index() {
                 <Button asChild variant="outline" size="lg" className="h-12 rounded-full bg-card px-6 text-sm font-semibold">
                   <Link to="/demo" search={{ role: "student" }}>
                     <PlayCircle className="mr-2 h-4 w-4 text-primary" />
-                    Explore Demo
+                    Try Demo
                   </Link>
                 </Button>
               </Magnet>
             </div>
             <div className="grid gap-3 pt-4 sm:grid-cols-3">
               {[
-                { icon: Eye, label: "AI-Assisted Monitoring" },
-                { icon: BarChart3, label: "Real-Time Exam Insights" },
-                { icon: ShieldCheck, label: "Secure Examination Experience" },
+                { icon: Eye, label: "Smart Camera Checks" },
+                { icon: BarChart3, label: "Instant Exam Scores" },
+                { icon: ShieldCheck, label: "Fullscreen Exam Lock" },
               ].map((t) => (
                 <div key={t.label} className="flex items-center gap-2 rounded-xl border border-border bg-card/80 px-3 py-2.5 text-xs font-semibold text-foreground">
                   <t.icon className="h-4 w-4 shrink-0 text-primary" />
@@ -252,14 +252,14 @@ function Index() {
       <section className="border-y border-border bg-card py-12">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <p className="text-center text-xs font-semibold tracking-widest text-muted-foreground uppercase">
-            Built for Modern Digital Education
+            Easy for Students, Teachers, and Admins
           </p>
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { title: "Intelligent Monitoring", desc: "Behavioral & webcam indicators built for academic integrity" },
-              { title: "Centralized Exam Management", desc: "Courses, reusable question banks, and timed delivery in one hub" },
-              { title: "Real-Time Insights", desc: "Server-synced timers, live telemetry, and instant auto-grading" },
-              { title: "Privacy-Conscious Design", desc: "Explicit consent, encrypted evidence, and 30-day auto-purge" },
+              { title: "Helpful Monitoring", desc: "Tracks fullscreen exits, tab switches, and head movement clearly" },
+              { title: "All-in-One Setup", desc: "Courses, question banks, and timed online exams in one place" },
+              { title: "Fast Results", desc: "Live exam timers, auto-saving answers, and quick grading" },
+              { title: "Privacy First", desc: "Asks permission before camera use and deletes old photos in 30 days" },
             ].map((item) => (
               <div key={item.title} className="rounded-xl border border-border bg-background p-4">
                 <div className="text-sm font-semibold text-foreground">{item.title}</div>
@@ -275,10 +275,10 @@ function Index() {
         <FadeContent className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              Everything You Need for Smarter Examinations
+              Everything You Need for Online Exams
             </h2>
             <p className="mt-3 text-base text-muted-foreground">
-              Designed around university examination workflows, strict role-based security, and resilient exam delivery.
+              Built to be easy for first-time students, teachers, and school admins.
             </p>
           </div>
           <div className="mt-12 grid gap-5 md:grid-cols-4">
@@ -300,7 +300,7 @@ function Index() {
         <FadeContent className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              Three Simple Steps to Smarter Exams
+              Three Easy Steps
             </h2>
           </div>
           <div className="relative mt-12 grid gap-6 md:grid-cols-3">
@@ -308,17 +308,17 @@ function Index() {
               {
                 step: "01",
                 title: "Create Your Exam",
-                desc: "Teachers create exams, add MCQs, True/False or short-answer items, and schedule examination windows.",
+                desc: "Teachers pick a course, add questions, and choose the start and end time.",
               },
               {
                 step: "02",
-                title: "Students Take Exams",
-                desc: "Students log in, accept privacy consent, complete camera verification, attempt exams, and submit answers online.",
+                title: "Students Take the Exam",
+                desc: "Students sign in, turn on their camera, enter fullscreen mode, and answer questions.",
               },
               {
                 step: "03",
-                title: "Monitor and Review",
-                desc: "Teachers review live exam activity, timestamped proctoring alerts, human review decisions, and published results.",
+                title: "Check & Share Results",
+                desc: "Teachers review any alerts or snapshots, grade answers, and share results with students.",
               },
             ].map((s) => (
               <div key={s.step} className="procto-card relative p-6">
@@ -338,10 +338,10 @@ function Index() {
         <FadeContent className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              One Platform. Three Powerful Experiences.
+              Separate Portals for Every User
             </h2>
             <p className="mt-3 text-base text-muted-foreground">
-              Dedicated workspaces for students, educators, and institutional administrators with strict RBAC isolation.
+              Students, teachers, and admins each get their own simple workspace.
             </p>
           </div>
           <div className="mt-12 grid gap-6 lg:grid-cols-3">
@@ -367,7 +367,7 @@ function Index() {
                     search={{ role: p.tab }}
                     className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
                   >
-                    Explore More
+                    See Demo
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                 </div>
@@ -382,17 +382,16 @@ function Index() {
         <FadeContent className="mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
           <div className="space-y-4 lg:col-span-7">
             <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              Smart Monitoring. Responsible Assessment.
+              Fair Monitoring. Teachers Always Decide.
             </h2>
             <p className="text-base leading-relaxed text-muted-foreground">
-              Proctoring alerts and risk scores are assistive indicators for human review — never automatic proof of
-              cheating or academic misconduct. No student is penalized without an explicit educator decision.
+              Alerts and risk scores only help teachers spot unusual activity. A student is never marked down without a teacher checking first.
             </p>
             <div className="space-y-3 pt-2">
               {[
-                { title: "Transparent Camera Permissions", desc: "Webcam capture starts only after explicit consent and can be withdrawn mid-exam under documented policy." },
-                { title: "Privacy-Conscious Monitoring", desc: "Periodic compressed snapshots only (no continuous recording), isolated behind authorized review and audit logs." },
-                { title: "Human Review of Proctoring Alerts", desc: "Flagged attempts follow a mandatory teacher review gate with a 7-day student appeal process." },
+                { title: "Clear Camera Permission", desc: "Students give permission before the camera turns on during an exam." },
+                { title: "Photos Only When Needed", desc: "Only quick snapshot photos are saved during alerts instead of full video recordings." },
+                { title: "Teacher Review & Appeals", desc: "Teachers check every alert, and students have 7 days to ask for a review." },
               ].map((item) => (
                 <div key={item.title} className="flex items-start gap-3 rounded-xl border border-border bg-background p-4">
                   <UserCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
@@ -407,24 +406,23 @@ function Index() {
           <div className="lg:col-span-5">
             <div className="procto-card space-y-4 p-6">
               <div className="flex items-center justify-between">
-                <div className="text-sm font-semibold text-foreground">Data Governance & Retention</div>
-                <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-success">Policy Enforced</span>
+                <div className="text-sm font-semibold text-foreground">Data & Privacy Rules</div>
+                <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-success">Active</span>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl bg-background p-4">
-                  <div className="text-xs text-muted-foreground">Auto-Purge Window</div>
+                  <div className="text-xs text-muted-foreground">Photo Cleanup</div>
                   <div className="mt-1 text-2xl font-bold text-foreground tnum">30 Days</div>
-                  <div className="mt-1 text-[11px] text-muted-foreground">Post result publication</div>
+                  <div className="mt-1 text-[11px] text-muted-foreground">After results are shared</div>
                 </div>
                 <div className="rounded-xl bg-background p-4">
-                  <div className="text-xs text-muted-foreground">Appeal Window</div>
+                  <div className="text-xs text-muted-foreground">Appeal Time</div>
                   <div className="mt-1 text-2xl font-bold text-primary tnum">7 Days</div>
-                  <div className="mt-1 text-[11px] text-muted-foreground">For confirmed flags</div>
+                  <div className="mt-1 text-[11px] text-muted-foreground">To ask for a re-check</div>
                 </div>
               </div>
               <div className="rounded-xl border border-primary/20 bg-brand-soft p-3.5 text-xs text-brand-soft-foreground">
-                Every evidence view is access-controlled to the course teacher and institutional admin and recorded in
-                the immutable audit log.
+                Only the student's teacher and school admin can view exam photos, and every view is logged.
               </div>
             </div>
           </div>
@@ -435,10 +433,10 @@ function Index() {
       <section className="px-4 py-16 sm:px-6 lg:px-8">
         <div className="procto-navy-band mx-auto max-w-7xl rounded-3xl px-6 py-16 text-center shadow-xl sm:px-12">
           <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-            Ready to Transform Your Examination Experience?
+            Ready to Start Your Online Exams?
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-base text-navy-foreground/80">
-            Bring smarter examination management and AI-assisted monitoring into one platform.
+            Create an account or try the interactive demo to see how easy ProctoAI is to use.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3.5">
             <Button asChild size="lg" className="h-12 rounded-full px-8">

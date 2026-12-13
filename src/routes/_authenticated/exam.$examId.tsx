@@ -15,12 +15,13 @@ import {
   WifiOff,
 } from "lucide-react";
 import { format } from "date-fns";
-import { ProctoLogo } from "@/components/proctoai-brand";
+import { ProctoLogo, RiskBadge } from "@/components/proctoai-brand";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
+import { formatFriendlyError } from "@/lib/friendly-errors";
 import { evaluateProctoringEvent } from "@/lib/proctoring.functions";
 import { useAuthProfile } from "@/routes/_authenticated/route";
 import { cn } from "@/lib/utils";
@@ -121,6 +122,7 @@ function OnlineExamPage() {
   const streamRef = useRef<MediaStream | null>(null);
   const countersRef = useRef({ tabs: 0, blurs: 0, fsExits: 0, headMovements: 0 });
   const wasFullscreenRef = useRef(false);
+  const lastTabSwitchAtRef = useRef(0);
   const serverOffsetMsRef = useRef(0);
 
   const { data: examMeta } = useQuery({
@@ -299,13 +301,13 @@ function OnlineExamPage() {
       });
       if (error || !attemptId) {
         if (document.fullscreenElement) await document.exitFullscreen?.().catch(() => {});
-        toast.error(error?.message ?? "Could not start examination");
+        toast.error(formatFriendlyError(error, "Could not start the exam. Please try again."));
         return;
       }
       const { data: loaded, error: paperErr } = await supabase.rpc("get_attempt_paper", { _attempt: attemptId });
       if (paperErr || !loaded) {
         if (document.fullscreenElement) await document.exitFullscreen?.().catch(() => {});
-        toast.error(paperErr?.message ?? "Could not load exam paper");
+        toast.error(formatFriendlyError(paperErr, "Could not load the exam questions."));
         return;
       }
       const parsed = loaded as unknown as ExamPaper;
@@ -372,7 +374,7 @@ function OnlineExamPage() {
       }
       localStorage.removeItem(key);
       setSaveLabel("Saved");
-      toast.success("Offline answers synced within grace window");
+      toast.success("Offline answers saved to server.");
     } catch {
       // Keep queue until next retry
     }
@@ -386,7 +388,7 @@ function OnlineExamPage() {
         await flushOfflineQueue(paper.attempt.id);
         const { data: res, error } = await supabase.rpc("submit_attempt", { _attempt: paper.attempt.id });
         if (error) {
-          toast.error(error.message);
+          toast.error(formatFriendlyError(error, "Could not submit your exam. Please try again."));
           return;
         }
         stopCamera();
@@ -396,7 +398,7 @@ function OnlineExamPage() {
         setSubmittedAt((res as { submitted_at?: string } | null)?.submitted_at ?? new Date().toISOString());
         setConfirmSubmit(false);
         setPhase("submitted");
-        toast.success(auto ? "Time expired — exam auto-submitted" : "Examination submitted successfully");
+        toast.success(auto ? "Time is up. Your exam was submitted automatically." : "Exam submitted successfully!");
       } finally {
         setSubmitting(false);
       }
@@ -435,6 +437,7 @@ function OnlineExamPage() {
 
     const onVis = () => {
       if (document.hidden) {
+        lastTabSwitchAtRef.current = Date.now();
         countersRef.current.tabs += 1;
         void emitEvent(aid, "TAB_SWITCH", "browser", "medium", true, {
           tab_switch_count: countersRef.current.tabs,
@@ -442,6 +445,9 @@ function OnlineExamPage() {
       }
     };
     const onBlur = () => {
+      if (document.hidden || Date.now() - lastTabSwitchAtRef.current < 800) {
+        return;
+      }
       countersRef.current.blurs += 1;
       void emitEvent(aid, "WINDOW_BLUR", "browser", "low", false, {
         blur_count: countersRef.current.blurs,
@@ -867,21 +873,21 @@ function OnlineExamPage() {
 
             <div className="grid gap-6 md:grid-cols-2">
               <div className="space-y-3 rounded-xl border border-border bg-background p-4 text-xs leading-relaxed text-muted-foreground">
-                <div className="text-sm font-semibold text-foreground">Examination Rules & Privacy Notice (v2.1)</div>
+                <div className="text-sm font-semibold text-foreground">Exam Rules & Privacy Notice</div>
                 <ul className="list-disc space-y-1.5 pl-4">
-                  <li>The exam runs in fullscreen mode with server-synced countdown and 30-second offline sync grace.</li>
-                  <li>Tab switches, window focus changes, fullscreen exits, and clipboard shortcuts are logged as behavioral indicators.</li>
-                  <li>With your consent, periodic compressed snapshots are captured — never continuous video streaming.</li>
-                  <li>Proctoring signals assist human teacher review only; evidence is auto-purged 30 days after result publication unless under legal hold.</li>
-                  <li>You may withdraw webcam consent at any point during the exam.</li>
+                  <li>The exam must stay in fullscreen mode from start to finish with a live countdown timer.</li>
+                  <li>Switching tabs, leaving the exam window, exiting fullscreen, or copying text will be recorded.</li>
+                  <li>With your permission, occasional photos are saved to keep the exam fair (no continuous video recording).</li>
+                  <li>Only your teacher and school admins review flagged activity. Photos are deleted automatically 30 days after grades are released.</li>
+                  <li>You can turn off camera access during the exam if allowed by your school.</li>
                 </ul>
               </div>
 
               <div className="space-y-3 rounded-xl border border-border bg-background p-4">
                 <div className="flex items-center justify-between text-sm font-semibold">
-                  <span>Webcam Check</span>
+                  <span>Camera Check</span>
                   <span className={cn("text-xs", cameraState === "granted" ? "text-success" : "text-muted-foreground")}>
-                    {cameraState === "granted" ? "Verified" : cameraState === "denied" ? "Unavailable / Denied" : "Not Checked"}
+                    {cameraState === "granted" ? "Ready" : cameraState === "denied" ? "Unavailable / Blocked" : "Not Checked"}
                   </span>
                 </div>
                 <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-navy text-navy-foreground">
@@ -889,13 +895,13 @@ function OnlineExamPage() {
                   {cameraState !== "granted" && (
                     <div className="flex flex-col items-center gap-2 text-xs opacity-80">
                       <Camera className="h-6 w-6" />
-                      <span>Click Verify Camera to test framing</span>
+                      <span>Click Check Camera to preview</span>
                     </div>
                   )}
                 </div>
                 <Button type="button" variant="outline" size="sm" className="w-full" onClick={requestCameraCheck}>
                   <Camera className="mr-1.5 h-4 w-4" />
-                  {cameraState === "granted" ? "Re-verify Camera" : "Verify Camera"}
+                  {cameraState === "granted" ? "Check Camera Again" : "Check Camera"}
                 </Button>
               </div>
             </div>
@@ -903,15 +909,14 @@ function OnlineExamPage() {
             <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-primary/20 bg-brand-soft/60 p-4 text-xs text-foreground">
               <Checkbox checked={consentChecked} onCheckedChange={(v) => setConsentChecked(Boolean(v))} className="mt-0.5" />
               <span>
-                I have read the examination rules and privacy notice (v2.1) and explicitly consent to browser activity
-                and webcam proctoring for this attempt.
+                I have read the exam rules and privacy notice and agree to browser and camera monitoring during this exam.
               </span>
             </label>
 
             <div className="flex flex-wrap justify-end gap-3">
               <Button variant="outline" onClick={() => navigate({ to: "/student/available" })}>Cancel</Button>
               <Button size="lg" onClick={handleStartExam} disabled={starting}>
-                {starting ? "Initializing Exam..." : "Start Examination"}
+                {starting ? "Starting Exam..." : "Start Exam"}
               </Button>
             </div>
           </div>
@@ -930,21 +935,20 @@ function OnlineExamPage() {
             <CheckCircle2 className="h-8 w-8" />
           </div>
           <div>
-            <div className="text-xs font-semibold tracking-wider text-primary uppercase">Session Sealed & Recorded</div>
-            <h1 className="mt-1 text-2xl font-bold text-foreground">Examination Submitted Successfully</h1>
+            <div className="text-xs font-semibold tracking-wider text-primary uppercase">Exam Completed</div>
+            <h1 className="mt-1 text-2xl font-bold text-foreground">Exam Submitted Successfully</h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              Your answers have been locked and queued for grading. Results will appear in your Student Portal once
-              published by your instructor.
+              Your status is now Attempted. Your teacher will review and grade your exam, and your final grade will appear in your Student Portal.
             </p>
           </div>
           <div className="grid grid-cols-2 gap-3 rounded-xl bg-background p-4 text-left text-xs">
-            <div><div className="text-muted-foreground">Examination</div><div className="mt-0.5 font-semibold">{paper?.exam.title ?? "Online Exam"}</div></div>
-            <div><div className="text-muted-foreground">Submission Time</div><div className="mt-0.5 font-semibold tnum">{submittedAt ? format(new Date(submittedAt), "MMM d, yyyy h:mm:ss a") : "Recorded"}</div></div>
+            <div><div className="text-muted-foreground">Exam</div><div className="mt-0.5 font-semibold">{paper?.exam.title ?? "Online Exam"}</div></div>
+            <div><div className="text-muted-foreground">Submitted At</div><div className="mt-0.5 font-semibold tnum">{submittedAt ? format(new Date(submittedAt), "MMM d, yyyy h:mm:ss a") : "Saved"}</div></div>
             <div><div className="text-muted-foreground">Questions Answered</div><div className="mt-0.5 font-semibold tnum">{answeredCount} / {paper?.questions.length ?? 0}</div></div>
-            <div><div className="text-muted-foreground">Retention Policy</div><div className="mt-0.5 font-semibold">30-Day Auto-Purge</div></div>
+            <div><div className="text-muted-foreground">Photo Storage</div><div className="mt-0.5 font-semibold">Auto-deleted in 30 days</div></div>
           </div>
           <Button asChild size="lg" className="w-full sm:w-auto">
-            <Link to="/student">Return to Student Dashboard</Link>
+            <Link to="/student">Back to Dashboard</Link>
           </Button>
         </div>
       </div>
@@ -957,6 +961,7 @@ function OnlineExamPage() {
   const markedTotal = (paper?.questions ?? []).filter((q) => q.marked).length;
   const unansweredTotal = (paper?.questions.length ?? 0) - answeredTotal;
   const lowTime = remainingSec <= 300;
+  const liveRiskLevel = liveRiskScore >= 60 ? "high" : liveRiskScore >= 30 ? "medium" : "low";
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -1169,7 +1174,7 @@ function OnlineExamPage() {
             </div>
             <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg bg-background p-2.5 text-center text-[11px]">
               <div>
-                <div className="text-muted-foreground">Snapshots</div>
+                <div className="text-muted-foreground">Photos Taken</div>
                 <div className="font-bold text-foreground tnum">{snapshotCount}</div>
               </div>
               <div>
@@ -1177,9 +1182,13 @@ function OnlineExamPage() {
                 <div className="font-bold text-foreground tnum">{headMovements}</div>
               </div>
               <div>
-                <div className="text-muted-foreground">FS Exits / Risk</div>
-                <div className="font-bold text-foreground tnum">{fullscreenExits} / {liveRiskScore}</div>
+                <div className="text-muted-foreground">FS Exits</div>
+                <div className="font-bold text-foreground tnum">{fullscreenExits}</div>
               </div>
+            </div>
+            <div className="mt-2.5 flex items-center justify-between rounded-lg bg-background px-3 py-2 text-xs">
+              <span className="text-muted-foreground font-medium">Current Risk Level</span>
+              <RiskBadge level={liveRiskLevel} score={liveRiskScore} />
             </div>
             {cameraState === "granted" && (
               <button
@@ -1187,7 +1196,7 @@ function OnlineExamPage() {
                 onClick={handleWithdrawCamera}
                 className="mt-2 text-[11px] text-muted-foreground underline hover:text-destructive"
               >
-                Withdraw webcam consent (continue browser-only)
+                Turn off camera (continue with browser monitoring)
               </button>
             )}
           </div>

@@ -25,8 +25,8 @@ function TeacherAlertsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Proctoring Alerts & Review Queue</h1>
-        <p className="text-sm text-muted-foreground">Inspect flagged attempts, view authorized evidence, and record decisions.</p>
+        <h1 className="text-2xl font-bold tracking-tight">Exam Alerts to Check</h1>
+        <p className="text-sm text-muted-foreground">Check flagged sessions, look at saved photos, and save your review decision.</p>
       </div>
       <ProctoringCockpit
         mode="alerts"

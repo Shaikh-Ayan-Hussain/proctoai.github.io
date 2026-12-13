@@ -6,6 +6,7 @@ const searchSchema = z.object({
   role: z.enum(["student", "teacher", "admin"]).optional(),
   redirect: z.string().optional(),
   verified: z.coerce.boolean().optional(),
+  mismatch: z.string().optional(),
 });
 
 export const Route = createFileRoute("/login")({
@@ -13,9 +14,9 @@ export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
       { title: "Sign In — ProctoAI" },
-      { name: "description", content: "Role-based sign in for ProctoAI Student, Teacher, and Admin portals." },
+      { name: "description", content: "Sign in to your ProctoAI Student, Teacher, or Admin portal." },
       { property: "og:title", content: "Sign In — ProctoAI" },
-      { property: "og:description", content: "Access your ProctoAI examination workspace." },
+      { property: "og:description", content: "Sign in to ProctoAI." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -24,6 +25,13 @@ export const Route = createFileRoute("/login")({
 });
 
 function LoginPage() {
- const search = Route.useSearch();
- return <LoginForm key={search.role ?? "student"} role={search.role ?? "student"} verified={Boolean(search.verified)} />;
+  const search = Route.useSearch();
+  return (
+    <LoginForm
+      key={`${search.role ?? "student"}-${search.mismatch ?? ""}`}
+      role={search.role ?? "student"}
+      verified={Boolean(search.verified)}
+      {...(search.mismatch ? { mismatchNotice: search.mismatch } : {})}
+    />
+  );
 }

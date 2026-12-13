@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
+import { formatFriendlyError } from "@/lib/friendly-errors";
 import { staffWorkspaceQuery } from "@/lib/teacher-queries";
 import { useAuthProfile } from "@/routes/_authenticated/route";
 import { toast } from "sonner";
@@ -44,12 +45,12 @@ export function StaffQuestionBank() {
     e.preventDefault();
     const cid = courseId || courses[0]?.id;
     if (!cid || !qText.trim()) {
-      toast.error("Select a course and enter the question text.");
+      toast.error("Please select a course and write the question.");
       return;
     }
     const finalOptions = qType === "true_false" ? ["True", "False"] : qType === "mcq" ? options.map((o) => o.trim()) : [];
     if (qType === "mcq" && (finalOptions.length < 2 || finalOptions.some((o) => !o))) {
-      toast.error("An MCQ requires at least 2 options (FR-14).");
+      toast.error("Please enter at least 2 answer choices for a multiple-choice question.");
       return;
     }
     setSaving(true);
@@ -59,8 +60,8 @@ export function StaffQuestionBank() {
         question_text: qText.trim(), topic: topic.trim(), difficulty, marks,
         options: finalOptions.map((text, idx) => ({ option_text: text, is_correct: idx === correctIdx })),
       } });
-      if (error) { toast.error(error.message); return; }
-      toast.success(editingId ? "Question updated" : "Question added to bank");
+      if (error) { toast.error(formatFriendlyError(error, "Could not save this question.")); return; }
+      toast.success(editingId ? "Question updated." : "Question added.");
       setEditingId(null);
       setQText("");
       setTopic("");
@@ -69,20 +70,20 @@ export function StaffQuestionBank() {
       setOpen(false);
       queryClient.invalidateQueries({ queryKey: ["staff"] });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Question could not be saved");
+      toast.error(formatFriendlyError(err, "Could not save this question."));
     } finally {
       setSaving(false);
     }
   }
 
   async function handleDelete(id: string) {
-    if (!window.confirm("Delete this question? Questions used in started exams cannot be deleted.")) return;
+    if (!window.confirm("Delete this question? Questions used in active exams cannot be deleted.")) return;
     const { error } = await supabase.from("questions").delete().eq("id", id);
     if (error) {
-      toast.error(error.code === "23503" ? "This question is assigned to an exam. Remove it from the exam first." : error.message);
+      toast.error(error.code === "23503" ? "This question is already used in an exam. Remove it from the exam first." : formatFriendlyError(error, "Could not delete this question."));
       return;
     }
-    toast.success("Question removed");
+    toast.success("Question deleted.");
     queryClient.invalidateQueries({ queryKey: ["staff"] });
   }
 
@@ -93,7 +94,7 @@ export function StaffQuestionBank() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Question Bank</h1>
-          <p className="text-sm text-muted-foreground">Reusable MCQs, True/False, and Short Answer items. Correct keys stay server-side only.</p>
+          <p className="text-sm text-muted-foreground">Add multiple-choice, true/false, and short-answer questions. Correct answers stay hidden from students.</p>
         </div>
         <Button onClick={() => { setEditingId(null); setQText(""); setTopic(""); setOptions(["", "", "", ""]); setCorrectIdx(0); setOpen(true); }}><Plus className="mr-1.5 h-4 w-4" />Add Question</Button>
       </div>

@@ -36,7 +36,7 @@ function TeacherLayout() {
           <ShieldAlert className="mx-auto h-10 w-10 text-destructive" />
           <h1 className="text-xl font-bold">403 — Teacher Portal Restricted</h1>
           <p className="text-sm text-muted-foreground">
-            Your account holds the <span className="font-semibold capitalize">{profile.role}</span> role.
+            You are signed in as a <span className="font-semibold capitalize">{profile.role}</span>. Please open your own portal instead.
           </p>
           <Button asChild>
             <Link to={home}>Go to {profile.role === "admin" ? "Admin" : "Student"} Portal</Link>
@@ -50,13 +50,13 @@ function TeacherLayout() {
 
   const navItems = [
     { label: "Dashboard", to: "/teacher", icon: <LayoutDashboard className="h-4 w-4" /> },
-    { label: "Courses & Enrollments", to: "/teacher/courses", icon: <BookOpen className="h-4 w-4" /> },
+    { label: "Courses & Students", to: "/teacher/courses", icon: <BookOpen className="h-4 w-4" /> },
     { label: "Create Exam", to: "/teacher/create-exam", icon: <FilePlus2 className="h-4 w-4" /> },
     { label: "Manage Exams", to: "/teacher/exams", icon: <ClipboardList className="h-4 w-4" /> },
     { label: "Question Bank", to: "/teacher/questions", icon: <BookOpen className="h-4 w-4" /> },
     { label: "Assigned Students", to: "/teacher/students", icon: <Users className="h-4 w-4" /> },
     { label: "Live Monitoring", to: "/teacher/monitoring", icon: <Radio className="h-4 w-4" /> },
-    { label: "Proctoring Alerts", to: "/teacher/alerts", icon: <AlertTriangle className="h-4 w-4" />, badge: pendingAlerts },
+    { label: "Exam Alerts", to: "/teacher/alerts", icon: <AlertTriangle className="h-4 w-4" />, badge: pendingAlerts },
     { label: "Student Results", to: "/teacher/results", icon: <Award className="h-4 w-4" /> },
     { label: "Reports", to: "/teacher/reports", icon: <BarChart3 className="h-4 w-4" /> },
   ];

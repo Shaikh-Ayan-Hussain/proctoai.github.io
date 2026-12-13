@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import { formatFriendlyError } from "@/lib/friendly-errors";
+import { validatePasswordPolicy } from "@/lib/proctoai-domain";
 import { adminCreateUser, adminUpdateUserRole } from "@/lib/proctoring.functions";
 import { toast } from "sonner";
 import { AdminUserActions } from "@/components/admin-user-actions";
@@ -17,9 +19,9 @@ export const Route = createFileRoute("/_authenticated/admin/teachers")({
   head: () => ({
     meta: [
       { title: "Teacher Management — ProctoAI Admin" },
-      { name: "description", content: "Provision educator accounts, assign departments, and manage active status." },
+      { name: "description", content: "Add and manage teacher accounts and their assigned courses." },
       { property: "og:title", content: "Teacher Management — ProctoAI Admin" },
-      { property: "og:description", content: "Institutional faculty directory." },
+      { property: "og:description", content: "Manage teacher accounts." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -37,6 +39,7 @@ function AdminTeachersPage() {
   const [email, setEmail] = useState("");
   const [department, setDepartment] = useState("School of Computing");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState("");
 
@@ -48,9 +51,9 @@ function AdminTeachersPage() {
         supabase.from("user_roles").select("user_id, role"),
         supabase.from("courses").select("id, teacher_id"),
       ]);
-      if (profilesRes.error) throw new Error(profilesRes.error.message);
-      if (rolesRes.error) throw new Error(rolesRes.error.message);
-      if (coursesRes.error) throw new Error(coursesRes.error.message);
+      if (profilesRes.error) throw new Error(formatFriendlyError(profilesRes.error));
+      if (rolesRes.error) throw new Error(formatFriendlyError(rolesRes.error));
+      if (coursesRes.error) throw new Error(formatFriendlyError(coursesRes.error));
       const profiles = profilesRes.data ?? [];
       const roles = rolesRes.data ?? [];
       const courses = coursesRes.data ?? [];
@@ -67,16 +70,29 @@ function AdminTeachersPage() {
 
   async function handleAdd(e: FormEvent) {
     e.preventDefault();
+    const policy = validatePasswordPolicy(password);
+    if (!policy.valid) {
+      toast.error(policy.reason ?? "Please enter a stronger password.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      toast.error("Passwords do not match. Please enter the same password twice.");
+      return;
+    }
     setBusy(true);
     try {
       await createUserFn({ data: { fullName, email, password, role: "teacher", userCode, department } });
-      toast.success("Teacher account created");
+      toast.success("Teacher account created successfully.");
       setOpen(false);
-      setFullName(""); setEmail(""); setPassword(""); setUserCode("");
+      setFullName("");
+      setEmail("");
+      setPassword("");
+      setConfirmPassword("");
+      setUserCode("");
       queryClient.invalidateQueries({ queryKey: ["admin"] });
       queryClient.invalidateQueries({ queryKey: ["staff"] });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create teacher");
+      toast.error(formatFriendlyError(err, "Could not create teacher account. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -86,10 +102,12 @@ function AdminTeachersPage() {
     const next = current === "active" ? "inactive" : "active";
     try {
       await updateRoleFn({ data: { targetUserId: id, role: "teacher", status: next } });
-      toast.success(`Teacher ${next}`);
+      toast.success(`Teacher account ${next === "active" ? "activated" : "deactivated"}.`);
       queryClient.invalidateQueries({ queryKey: ["admin"] });
       queryClient.invalidateQueries({ queryKey: ["staff"] });
-    } catch (err) { toast.error(err instanceof Error ? err.message : "Account update failed"); }
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not update account status."));
+    }
   }
 
   return (
@@ -97,18 +115,20 @@ function AdminTeachersPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Teacher Management</h1>
-          <p className="text-sm text-muted-foreground">Manage institutional faculty accounts and assigned courses.</p>
+          <p className="text-sm text-muted-foreground">Add teacher accounts and manage their status.</p>
         </div>
-        <Button onClick={() => setOpen(true)}><Plus className="mr-1.5 h-4 w-4" />Add Teacher</Button>
+        <Button onClick={() => { setPassword(""); setConfirmPassword(""); setOpen(true); }}>
+          <Plus className="mr-1.5 h-4 w-4" />Add Teacher
+        </Button>
       </div>
 
       {error && (
         <div role="alert" className="rounded-lg border border-destructive/30 bg-danger-soft px-4 py-3 text-sm text-destructive">
-          {error.message}
+          {formatFriendlyError(error, "Could not load teacher list.")}
         </div>
       )}
 
-      <Input aria-label="Search teachers" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search faculty by name, email, ID, or department..." className="max-w-md" />
+      <Input aria-label="Search teachers" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search teachers by name, email, ID, or department..." className="max-w-md" />
       <div className="procto-card overflow-x-auto">
         <table className="w-full min-w-[700px] text-left text-sm">
           <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground uppercase">
@@ -140,7 +160,7 @@ function AdminTeachersPage() {
                     <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
                       <AdminUserActions user={t} currentRole="teacher" />
                       <Button size="sm" variant="outline" onClick={() => void toggleStatus(t.id, t.status)}>
-                        {t.status === "active" ? "Deactivate" : "Reactivate"}
+                        {t.status === "active" ? "Deactivate" : "Activate"}
                       </Button>
                     </div>
                   </td>
@@ -153,7 +173,7 @@ function AdminTeachersPage() {
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Add Faculty / Teacher Account</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Add Teacher Account</DialogTitle></DialogHeader>
           <form onSubmit={handleAdd} className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1"><Label>Full Name</Label><Input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Dr. Sarah Williams" required /></div>
@@ -161,7 +181,32 @@ function AdminTeachersPage() {
             </div>
             <div className="space-y-1"><Label>Email</Label><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
             <div className="space-y-1"><Label>Department</Label><Input value={department} onChange={(e) => setDepartment(e.target.value)} /></div>
-            <div className="space-y-1"><Label>Temporary Password</Label><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="admin-teacher-password">Password</Label>
+                <Input
+                  id="admin-teacher-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Min 8 chars, letter + number"
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="admin-teacher-confirm-password">Confirm Password</Label>
+                <Input
+                  id="admin-teacher-confirm-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter password"
+                  required
+                />
+              </div>
+            </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
               <Button type="submit" disabled={busy}>{busy ? "Creating..." : "Create Teacher"}</Button>

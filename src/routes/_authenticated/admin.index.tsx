@@ -1,10 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Activity, CheckCircle2, ClipboardList, GraduationCap, Radio, Users } from "lucide-react";
+import { Activity, Award, CheckCircle2, ClipboardList, GraduationCap, Radio, Users } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { RiskBadge, StatusPill } from "@/components/proctoai-brand";
 import { Button } from "@/components/ui/button";
+import { formatFriendlyError } from "@/lib/friendly-errors";
+import { getDisplayAttemptStatus } from "@/lib/proctoai-domain";
 import { getSystemHealthStatus } from "@/lib/proctoring.functions";
 import { staffWorkspaceQuery } from "@/lib/teacher-queries";
 import { useAuthProfile } from "@/routes/_authenticated/route";
@@ -12,10 +14,10 @@ import { useAuthProfile } from "@/routes/_authenticated/route";
 export const Route = createFileRoute("/_authenticated/admin/")({
   head: () => ({
     meta: [
-      { title: "Admin Control Tower — ProctoAI" },
-      { name: "description", content: "Institution-wide examination governance, users, proctoring overview, and health status." },
-      { property: "og:title", content: "Admin Control Tower — ProctoAI" },
-      { property: "og:description", content: "Institutional ProctoAI administration dashboard." },
+      { title: "Admin Dashboard — ProctoAI" },
+      { name: "description", content: "Overview of students, teachers, courses, exams, and overall results." },
+      { property: "og:title", content: "Admin Dashboard — ProctoAI" },
+      { property: "og:description", content: "ProctoAI admin overview." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -40,7 +42,9 @@ function AdminDashboard() {
   const exams = data?.exams ?? [];
   const attempts = data?.attempts ?? [];
   const now = Date.now();
-  const activeExams = exams.filter((e) => e.status === "published" && new Date(e.start_time).getTime() <= now && new Date(e.end_time).getTime() >= now).length;
+  const activeExams = exams.filter(
+    (e) => e.status === "published" && new Date(e.start_time).getTime() <= now && new Date(e.end_time).getTime() >= now,
+  ).length;
   const completedExams = exams.filter((e) => e.status === "closed" || new Date(e.end_time).getTime() < now).length;
 
   const chartData = (data?.courses ?? []).slice(0, 6).map((c) => {
@@ -56,21 +60,29 @@ function AdminDashboard() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Institutional Command & Evaluation Governance</h1>
-          <p className="text-sm text-muted-foreground">University-wide examination oversight, AI health telemetry, and compliance controls.</p>
+          <h1 className="text-2xl font-bold tracking-tight">Admin Dashboard</h1>
+          <p className="text-sm text-muted-foreground">Manage users, assign courses, and check overall exam results.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-3 py-1 text-xs font-semibold text-success">
             <Activity className="h-3.5 w-3.5" />
-            Proctoring Service {health?.status === "ok" ? "Online · Behavioral Baseline" : health?.status === "unavailable" ? "Unavailable" : "Checking..."}
+            Monitoring {health?.status === "ok" ? "Online" : health?.status === "unavailable" ? "Unavailable" : "Checking..."}
           </span>
-          <Button asChild size="sm"><Link to="/admin/settings">Compliance Settings</Link></Button>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/admin/results">
+              <Award className="mr-1.5 h-3.5 w-3.5" />
+              Overall Results
+            </Link>
+          </Button>
+          <Button asChild size="sm">
+            <Link to="/admin/settings">Settings</Link>
+          </Button>
         </div>
       </div>
 
       {error && (
         <div role="alert" className="rounded-lg border border-destructive/30 bg-danger-soft px-4 py-3 text-sm text-destructive">
-          {error.message}
+          {formatFriendlyError(error, "Could not load dashboard data.")}
         </div>
       )}
 
@@ -94,10 +106,10 @@ function AdminDashboard() {
 
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="procto-card p-5 lg:col-span-7">
-          <h2 className="mb-4 text-base font-semibold">Examination Activity by Course</h2>
+          <h2 className="mb-4 text-base font-semibold">Exam Attempts by Course</h2>
           {chartData.length === 0 ? (
             <div className="flex h-48 items-center justify-center rounded-xl border border-dashed border-border text-sm text-muted-foreground">
-              Create courses and exams to view institutional activity.
+              Create courses first so teachers can add exams.
             </div>
           ) : (
             <div className="h-56">
@@ -116,13 +128,15 @@ function AdminDashboard() {
 
         <div className="procto-card p-5 lg:col-span-5">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-semibold">Pending Integrity Alerts</h2>
-            <Link to="/admin/proctoring" className="text-xs font-semibold text-primary hover:underline">Open Cockpit</Link>
+            <h2 className="text-base font-semibold">Flagged Sessions to Review</h2>
+            <Link to="/admin/proctoring" className="text-xs font-semibold text-primary hover:underline">
+              Open Monitor
+            </Link>
           </div>
           <div className="space-y-2.5">
             {attempts.filter((a) => a.is_flagged).length === 0 ? (
               <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-                No flagged attempts across active cohorts.
+                No flagged exam sessions right now.
               </div>
             ) : (
               attempts
@@ -132,7 +146,13 @@ function AdminDashboard() {
                   <div key={a.id} className="flex items-center justify-between rounded-xl border border-border bg-background p-3">
                     <div>
                       <div className="text-sm font-semibold">{a.student?.full_name ?? "Student"}</div>
-                      <StatusPill status={a.status} />
+                      <StatusPill
+                        status={getDisplayAttemptStatus(a.status, {
+                          submittedAt: a.submitted_at,
+                          isPublished: a.status === "Published",
+                          forStudent: false,
+                        })}
+                      />
                     </div>
                     <RiskBadge level={a.risk_level} score={a.risk_score} />
                   </div>

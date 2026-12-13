@@ -90,6 +90,19 @@ export function RiskBadge({ level, score }: { level: string; score?: number }) {
   );
 }
 
+const STATUS_LABELS: Record<string, string> = {
+  NotStarted: "Not Started",
+  InProgress: "Test Attempting",
+  Flagged: "Flagged",
+  Submitted: "Attempted",
+  PendingManualGrading: "Attempted",
+  Graded: "Graded",
+  Reviewed: "Reviewed",
+  Published: "Published",
+  flagged_confirmed: "Flag Confirmed",
+  cleared: "Cleared",
+};
+
 export function StatusPill({
   status,
   tone,
@@ -97,13 +110,14 @@ export function StatusPill({
   status: string;
   tone?: "success" | "warning" | "danger" | "info" | "neutral";
 }) {
+  const label = STATUS_LABELS[status] ?? status.replaceAll("_", " ");
   const inferred =
     tone ??
-    (["Published", "Graded", "Completed", "Cleared", "Active", "Available", "Connected", "Verified", "Passed", "Reviewed"].includes(
+    (["Published", "Graded", "Completed", "Cleared", "cleared", "Active", "Available", "Connected", "Verified", "Passed", "Reviewed"].includes(
       status,
     )
       ? "success"
-      : ["Flagged", "Pending", "PendingManualGrading", "Unstable", "Upcoming", "Scheduled", "InProgress", "Open"].includes(
+      : ["Flagged", "Pending", "PendingManualGrading", "Attempted", "Unstable", "Upcoming", "Scheduled", "Open"].includes(
             status,
           )
         ? "warning"
@@ -127,7 +141,7 @@ export function StatusPill({
       {inferred === "success" && <CheckCircle2 className="h-3 w-3" />}
       {inferred === "warning" && <Clock className="h-3 w-3" />}
       {inferred === "danger" && <AlertTriangle className="h-3 w-3" />}
-      {status.replaceAll("_", " ")}
+      {label}
     </span>
   );
 }
@@ -169,9 +183,9 @@ export function HumanReviewNotice({ compact = false }: { compact?: boolean }) {
     >
       <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
       <div>
-        <span className="font-semibold">Human-in-the-Loop Protocol: </span>
-        Proctoring alerts and risk scores are assistive indicators for educator review only — never automatic proof of
-        misconduct. All academic decisions require human review.
+        <span className="font-semibold">Teacher Review Note: </span>
+        Warnings and risk scores only help teachers check exam activity — they never punish anyone automatically. A
+        teacher always makes the final decision.
       </div>
     </div>
   );
@@ -181,7 +195,7 @@ export function PrivacyBadge() {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-brand-soft px-3 py-1 text-xs font-medium text-brand-soft-foreground">
       <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-      Consent-first • 30-day retention • Audit-logged access
+      Camera with permission • Saved for 30 days • Tracked access
     </span>
   );
 }
