@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1795713934879,
+      "tag": "0000_proctoai_core_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795716347974,
+      "tag": "0001_tighten_courses_and_settings_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795762763730,
+      "tag": "0002_complete_staff_management",
+      "breakpoints": true
+    }
+  ]
+}
