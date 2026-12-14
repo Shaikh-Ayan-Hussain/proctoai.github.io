@@ -11,6 +11,9 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
+
+const stylesheetHref =
+  appCss && import.meta.env.DEV && !appCss.includes("?") ? `${appCss}?direct` : appCss;
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
 import { subscribeAuthSession } from "@/lib/auth-session";
@@ -130,7 +133,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap",
       },
-      ...(appCss ? [{ rel: "stylesheet", href: appCss }] : []),
+      ...(stylesheetHref ? [{ rel: "stylesheet", href: stylesheetHref }] : []),
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
     ],
   }),
