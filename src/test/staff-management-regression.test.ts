@@ -37,7 +37,7 @@ describe("Staff authoring, authority, and server security regressions", () => {
 
     // Non-admin course/exam isolation and single-correct MCQ rule
     expect(staffSrc).toContain("Select exactly one correct answer.");
-    expect(staffSrc).toContain("Only student accounts can be enrolled.");
+    expect(staffSrc).toContain("Only student accounts from your school can be enrolled.");
     expect(staffSrc).toContain("Question locked: an exam attempt has started.");
     expect(staffSrc).toContain("Cannot remove your own administrator access.");
 

@@ -36,11 +36,11 @@ function AdminLayout() {
         <div className="procto-card max-w-md space-y-4 p-8 text-center">
           <ShieldAlert className="mx-auto h-10 w-10 text-destructive" />
           <h1 className="text-xl font-bold">403 — Admin Console Restricted</h1>
-          <p className="text-sm text-muted-foreground">
-            Only admin accounts can open this page.
-          </p>
+          <p className="text-sm text-muted-foreground">Only admin accounts can open this page.</p>
           <Button asChild>
-            <Link to={home}>Return to {profile.role === "teacher" ? "Teacher" : "Student"} Portal</Link>
+            <Link to={home}>
+              Return to {profile.role === "teacher" ? "Teacher" : "Student"} Portal
+            </Link>
           </Button>
         </div>
       </div>
@@ -56,7 +56,12 @@ function AdminLayout() {
     { label: "Teachers", to: "/admin/teachers", icon: <GraduationCap className="h-4 w-4" /> },
     { label: "Courses & Students", to: "/admin/courses", icon: <BookOpen className="h-4 w-4" /> },
     { label: "Overall Results", to: "/admin/results", icon: <Award className="h-4 w-4" /> },
-    { label: "Live Monitoring", to: "/admin/proctoring", icon: <Radio className="h-4 w-4" />, badge: pendingAlerts },
+    {
+      label: "Live Monitoring",
+      to: "/admin/proctoring",
+      icon: <Radio className="h-4 w-4" />,
+      badge: pendingAlerts,
+    },
     { label: "Monitoring Reports", to: "/admin/reports", icon: <FileCheck2 className="h-4 w-4" /> },
     { label: "Analytics", to: "/admin/analytics", icon: <BarChart3 className="h-4 w-4" /> },
     { label: "Audit Logs", to: "/admin/audit", icon: <ScrollText className="h-4 w-4" /> },
@@ -66,6 +71,7 @@ function AdminLayout() {
   return (
     <PortalShell
       roleLabel="Admin Control Tower"
+      organizationName={profile.organization_name}
       userName={profile.full_name}
       userCode={profile.user_code ?? "Admin"}
       navItems={navItems}

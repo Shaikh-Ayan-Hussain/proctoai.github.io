@@ -11,6 +11,7 @@ import {
   evidence,
   examQuestions,
   exams,
+  organizations,
   proctoringEvents,
   profiles,
   questionOptions,
@@ -51,51 +52,20 @@ export async function getStaffWorkspace(user: AuthenticatedProfile) {
   await sweepOverdueAttempts();
   const isAdmin = user.role === "admin";
 
-  const [
-    allCourses,
-    allExams,
-    allQuestions,
-    allOptions,
-    allAttempts,
-    allEvents,
-    allResults,
-    allDecisions,
-    allAppeals,
-    allEnrollments,
-    allEvidence,
-    allPredictions,
-    allProfiles,
-    allRoles,
-  ] = await Promise.all([
+  const [orgCourses, orgProfiles] = await Promise.all([
     isAdmin
-      ? db.select().from(courses).orderBy(desc(courses.createdAt))
+      ? db
+          .select()
+          .from(courses)
+          .where(eq(courses.organizationId, user.organization_id))
+          .orderBy(desc(courses.createdAt))
       : db
           .select()
           .from(courses)
-          .where(eq(courses.teacherId, user.id))
+          .where(
+            and(eq(courses.organizationId, user.organization_id), eq(courses.teacherId, user.id)),
+          )
           .orderBy(desc(courses.createdAt)),
-    db.select().from(exams).orderBy(desc(exams.createdAt)),
-    db.select().from(questions).orderBy(desc(questions.createdAt)),
-    db.select().from(questionOptions),
-    db.select().from(attempts).orderBy(desc(attempts.createdAt)),
-    db.select().from(proctoringEvents).orderBy(desc(proctoringEvents.eventTime)).limit(400),
-    db.select().from(results),
-    db.select().from(reviewDecisions),
-    db.select().from(appeals).orderBy(desc(appeals.createdAt)),
-    db.select().from(enrollments),
-    db
-      .select({
-        id: evidence.id,
-        eventId: evidence.eventId,
-        attemptId: evidence.attemptId,
-        storagePath: evidence.storagePath,
-        mimeType: evidence.mimeType,
-        capturedAt: evidence.capturedAt,
-        retentionUntil: evidence.retentionUntil,
-        legalHold: evidence.legalHold,
-      })
-      .from(evidence),
-    db.select().from(aiPredictions),
     db
       .select({
         id: profiles.id,
@@ -107,11 +77,95 @@ export async function getStaffWorkspace(user: AuthenticatedProfile) {
         status: profiles.status,
         created_at: profiles.createdAt,
       })
-      .from(profiles),
-    db.select({ user_id: userRoles.userId, role: userRoles.role }).from(userRoles),
+      .from(profiles)
+      .where(eq(profiles.organizationId, user.organization_id)),
   ]);
 
-  const profileMap = new Map(allProfiles.map((p) => [p.id, p]));
+  const courseIdList = orgCourses.map((c) => c.id);
+  const orgProfileIds = orgProfiles.map((p) => p.id);
+
+  const [filteredExams, filteredQuestions, filteredEnrollments, orgRoles] = await Promise.all([
+    courseIdList.length
+      ? db
+          .select()
+          .from(exams)
+          .where(inArray(exams.courseId, courseIdList))
+          .orderBy(desc(exams.createdAt))
+      : Promise.resolve([]),
+    courseIdList.length
+      ? db
+          .select()
+          .from(questions)
+          .where(inArray(questions.courseId, courseIdList))
+          .orderBy(desc(questions.createdAt))
+      : Promise.resolve([]),
+    courseIdList.length
+      ? db.select().from(enrollments).where(inArray(enrollments.courseId, courseIdList))
+      : Promise.resolve([]),
+    orgProfileIds.length
+      ? db
+          .select({ user_id: userRoles.userId, role: userRoles.role })
+          .from(userRoles)
+          .where(inArray(userRoles.userId, orgProfileIds))
+      : Promise.resolve([]),
+  ]);
+
+  const questionIds = filteredQuestions.map((q) => q.id);
+  const examIds = filteredExams.map((e) => e.id);
+
+  const [allOptions, filteredAttempts] = await Promise.all([
+    questionIds.length
+      ? db.select().from(questionOptions).where(inArray(questionOptions.questionId, questionIds))
+      : Promise.resolve([]),
+    examIds.length
+      ? db
+          .select()
+          .from(attempts)
+          .where(inArray(attempts.examId, examIds))
+          .orderBy(desc(attempts.createdAt))
+      : Promise.resolve([]),
+  ]);
+
+  const attemptIds = filteredAttempts.map((a) => a.id);
+
+  const [filteredEvents, filteredResults, filteredDecisions, filteredAppeals, filteredEvidence] =
+    attemptIds.length
+      ? await Promise.all([
+          db
+            .select()
+            .from(proctoringEvents)
+            .where(inArray(proctoringEvents.attemptId, attemptIds))
+            .orderBy(desc(proctoringEvents.eventTime))
+            .limit(400),
+          db.select().from(results).where(inArray(results.attemptId, attemptIds)),
+          db.select().from(reviewDecisions).where(inArray(reviewDecisions.attemptId, attemptIds)),
+          db
+            .select()
+            .from(appeals)
+            .where(inArray(appeals.attemptId, attemptIds))
+            .orderBy(desc(appeals.createdAt)),
+          db
+            .select({
+              id: evidence.id,
+              eventId: evidence.eventId,
+              attemptId: evidence.attemptId,
+              storagePath: evidence.storagePath,
+              mimeType: evidence.mimeType,
+              capturedAt: evidence.capturedAt,
+              retentionUntil: evidence.retentionUntil,
+              legalHold: evidence.legalHold,
+            })
+            .from(evidence)
+            .where(inArray(evidence.attemptId, attemptIds)),
+        ])
+      : [[], [], [], [], []];
+
+  const filteredEventIds = filteredEvents.map((ev) => ev.id);
+  const filteredPredictions = filteredEventIds.length
+    ? await db.select().from(aiPredictions).where(inArray(aiPredictions.eventId, filteredEventIds))
+    : [];
+
+  const profileMap = new Map(orgProfiles.map((p) => [p.id, p]));
   const optionsByQ = new Map<string, typeof allOptions>();
   for (const o of allOptions) {
     const list = optionsByQ.get(o.questionId) ?? [];
@@ -119,23 +173,21 @@ export async function getStaffWorkspace(user: AuthenticatedProfile) {
     optionsByQ.set(o.questionId, list);
   }
 
-  const courseIds = new Set(allCourses.map((c) => c.id));
-  const filteredExams = isAdmin ? allExams : allExams.filter((e) => courseIds.has(e.courseId));
-  const examIds = new Set(filteredExams.map((e) => e.id));
-  const filteredAttempts = isAdmin ? allAttempts : allAttempts.filter((a) => examIds.has(a.examId));
-  const attemptIds = new Set(filteredAttempts.map((a) => a.id));
-
-  const roleByUserId = new Map(allRoles.map((r) => [r.user_id, r.role]));
+  const roleByUserId = new Map(orgRoles.map((r) => [r.user_id, r.role]));
   const scopedProfiles = isAdmin
-    ? allProfiles
-    : allProfiles.filter((p) => p.id === user.id || roleByUserId.get(p.id) === "student");
+    ? orgProfiles
+    : orgProfiles.filter((p) => p.id === user.id || roleByUserId.get(p.id) === "student");
   const scopedProfileIds = new Set(scopedProfiles.map((p) => p.id));
-  const scopedRoles = isAdmin ? allRoles : allRoles.filter((r) => scopedProfileIds.has(r.user_id));
+  const scopedRoles = isAdmin ? orgRoles : orgRoles.filter((r) => scopedProfileIds.has(r.user_id));
 
-  const filteredEvents = isAdmin
-    ? allEvents
-    : allEvents.filter((ev) => attemptIds.has(ev.attemptId));
-  const filteredEventIds = new Set(filteredEvents.map((ev) => ev.id));
+  const allCourses = orgCourses;
+  const allQuestions = filteredQuestions;
+  const allResults = filteredResults;
+  const allDecisions = filteredDecisions;
+  const allAppeals = filteredAppeals;
+  const allEnrollments = filteredEnrollments;
+  const allEvidence = filteredEvidence;
+  const allPredictions = filteredPredictions;
 
   return {
     courses: allCourses.map((c) => {
@@ -169,28 +221,26 @@ export async function getStaffWorkspace(user: AuthenticatedProfile) {
       status: e.status,
       created_at: e.createdAt.toISOString(),
     })),
-    questions: (isAdmin ? allQuestions : allQuestions.filter((q) => courseIds.has(q.courseId))).map(
-      (q) => ({
-        id: q.id,
-        course_id: q.courseId,
-        question_type: q.questionType,
-        question_text: q.questionText,
-        topic: q.topic,
-        difficulty: q.difficulty,
-        marks: Number(q.marks),
-        created_by: q.createdBy,
-        created_at: q.createdAt.toISOString(),
-        question_options: (optionsByQ.get(q.id) ?? [])
-          .sort((a, b) => a.sortOrder - b.sortOrder)
-          .map((o) => ({
-            id: o.id,
-            question_id: o.questionId,
-            option_text: o.optionText,
-            is_correct: o.isCorrect,
-            sort_order: o.sortOrder,
-          })),
-      }),
-    ),
+    questions: allQuestions.map((q) => ({
+      id: q.id,
+      course_id: q.courseId,
+      question_type: q.questionType,
+      question_text: q.questionText,
+      topic: q.topic,
+      difficulty: q.difficulty,
+      marks: Number(q.marks),
+      created_by: q.createdBy,
+      created_at: q.createdAt.toISOString(),
+      question_options: (optionsByQ.get(q.id) ?? [])
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((o) => ({
+          id: o.id,
+          question_id: o.questionId,
+          option_text: o.optionText,
+          is_correct: o.isCorrect,
+          sort_order: o.sortOrder,
+        })),
+    })),
     attempts: filteredAttempts.map((a) => {
       const s = profileMap.get(a.studentId);
       return {
@@ -234,24 +284,19 @@ export async function getStaffWorkspace(user: AuthenticatedProfile) {
       reviewed_by: ev.reviewedBy,
       reviewed_at: iso(ev.reviewedAt),
     })),
-    results: (isAdmin ? allResults : allResults.filter((r) => attemptIds.has(r.attemptId))).map(
-      (r) => ({
-        id: r.id,
-        attempt_id: r.attemptId,
-        obtained_marks: Number(r.obtainedMarks),
-        total_marks: Number(r.totalMarks),
-        percentage: Number(r.percentage),
-        grade: r.grade,
-        passed: r.passed,
-        graded_at: r.gradedAt.toISOString(),
-        published_at: iso(r.publishedAt),
-        published_by: r.publishedBy,
-      }),
-    ),
-    decisions: (isAdmin
-      ? allDecisions
-      : allDecisions.filter((d) => attemptIds.has(d.attemptId))
-    ).map((d) => ({
+    results: allResults.map((r) => ({
+      id: r.id,
+      attempt_id: r.attemptId,
+      obtained_marks: Number(r.obtainedMarks),
+      total_marks: Number(r.totalMarks),
+      percentage: Number(r.percentage),
+      grade: r.grade,
+      passed: r.passed,
+      graded_at: r.gradedAt.toISOString(),
+      published_at: iso(r.publishedAt),
+      published_by: r.publishedBy,
+    })),
+    decisions: allDecisions.map((d) => ({
       id: d.id,
       attempt_id: d.attemptId,
       reviewer_id: d.reviewerId,
@@ -259,24 +304,19 @@ export async function getStaffWorkspace(user: AuthenticatedProfile) {
       notes: d.notes,
       decided_at: d.decidedAt.toISOString(),
     })),
-    appeals: (isAdmin ? allAppeals : allAppeals.filter((ap) => attemptIds.has(ap.attemptId))).map(
-      (ap) => ({
-        id: ap.id,
-        decision_id: ap.decisionId,
-        attempt_id: ap.attemptId,
-        student_id: ap.studentId,
-        reason: ap.reason,
-        status: ap.status,
-        response_notes: ap.responseNotes,
-        responded_by: ap.respondedBy,
-        created_at: ap.createdAt.toISOString(),
-        responded_at: iso(ap.respondedAt),
-      }),
-    ),
-    enrollments: (isAdmin
-      ? allEnrollments
-      : allEnrollments.filter((en) => courseIds.has(en.courseId))
-    ).map((en) => {
+    appeals: allAppeals.map((ap) => ({
+      id: ap.id,
+      decision_id: ap.decisionId,
+      attempt_id: ap.attemptId,
+      student_id: ap.studentId,
+      reason: ap.reason,
+      status: ap.status,
+      response_notes: ap.responseNotes,
+      responded_by: ap.respondedBy,
+      created_at: ap.createdAt.toISOString(),
+      responded_at: iso(ap.respondedAt),
+    })),
+    enrollments: allEnrollments.map((en) => {
       const s = profileMap.get(en.studentId);
       return {
         id: en.id,
@@ -295,10 +335,7 @@ export async function getStaffWorkspace(user: AuthenticatedProfile) {
           : null,
       };
     }),
-    evidence: (isAdmin
-      ? allEvidence
-      : allEvidence.filter((ev) => attemptIds.has(ev.attemptId))
-    ).map((ev) => ({
+    evidence: allEvidence.map((ev) => ({
       id: ev.id,
       event_id: ev.eventId,
       attempt_id: ev.attemptId,
@@ -308,10 +345,7 @@ export async function getStaffWorkspace(user: AuthenticatedProfile) {
       retention_until: iso(ev.retentionUntil),
       legal_hold: ev.legalHold,
     })),
-    aiPredictions: (isAdmin
-      ? allPredictions
-      : allPredictions.filter((p) => filteredEventIds.has(p.eventId))
-    ).map((p) => ({
+    aiPredictions: allPredictions.map((p) => ({
       id: p.id,
       event_id: p.eventId,
       model_type: p.modelType,
@@ -340,19 +374,29 @@ export async function saveCourseStaff(
   },
 ) {
   const targetTeacherId = user.role === "admin" && input.teacher_id ? input.teacher_id : user.id;
-  const [teacherRole] = await db
-    .select({ role: userRoles.role })
-    .from(userRoles)
-    .where(eq(userRoles.userId, targetTeacherId))
+  const [teacherRow] = await db
+    .select({ role: userRoles.role, organizationId: profiles.organizationId })
+    .from(profiles)
+    .innerJoin(userRoles, eq(userRoles.userId, profiles.id))
+    .where(eq(profiles.id, targetTeacherId))
     .limit(1);
-  if (teacherRole?.role !== "teacher") {
-    throw new HttpError(400, "Assign an authorized teacher account to this course.");
+  if (
+    !teacherRow ||
+    teacherRow.role !== "teacher" ||
+    teacherRow.organizationId !== user.organization_id
+  ) {
+    throw new HttpError(
+      400,
+      "Assign an authorized teacher account from your school to this course.",
+    );
   }
 
   try {
     if (input.id) {
       const [existing] = await db.select().from(courses).where(eq(courses.id, input.id)).limit(1);
-      if (!existing) throw new HttpError(404, "Course not found.");
+      if (!existing || existing.organizationId !== user.organization_id) {
+        throw new HttpError(404, "Course not found.");
+      }
       if (user.role !== "admin" && existing.teacherId !== user.id) {
         throw new HttpError(403, "You do not have permission to edit this course.");
       }
@@ -371,6 +415,7 @@ export async function saveCourseStaff(
     const [created] = await db
       .insert(courses)
       .values({
+        organizationId: user.organization_id,
         courseCode: input.course_code.trim().toUpperCase(),
         courseName: input.course_name.trim(),
         department: input.department?.trim() || null,
@@ -386,7 +431,9 @@ export async function saveCourseStaff(
 
 export async function deleteCourseStaff(user: AuthenticatedProfile, courseId: string) {
   const [existing] = await db.select().from(courses).where(eq(courses.id, courseId)).limit(1);
-  if (!existing) throw new HttpError(404, "Course not found.");
+  if (!existing || existing.organizationId !== user.organization_id) {
+    throw new HttpError(404, "Course not found.");
+  }
   if (user.role !== "admin" && existing.teacherId !== user.id) {
     throw new HttpError(403, "Forbidden.");
   }
@@ -404,17 +451,24 @@ export async function enrollStudentStaff(
   studentId: string,
 ) {
   const [course] = await db.select().from(courses).where(eq(courses.id, courseId)).limit(1);
-  if (!course) throw new HttpError(404, "Course not found.");
+  if (!course || course.organizationId !== user.organization_id) {
+    throw new HttpError(404, "Course not found.");
+  }
   if (user.role !== "admin" && course.teacherId !== user.id) {
     throw new HttpError(403, "You do not have permission to manage enrollments for this course.");
   }
-  const [roleRow] = await db
-    .select({ role: userRoles.role })
-    .from(userRoles)
-    .where(eq(userRoles.userId, studentId))
+  const [studentRow] = await db
+    .select({ role: userRoles.role, organizationId: profiles.organizationId })
+    .from(profiles)
+    .innerJoin(userRoles, eq(userRoles.userId, profiles.id))
+    .where(eq(profiles.id, studentId))
     .limit(1);
-  if (roleRow?.role !== "student") {
-    throw new HttpError(400, "Only student accounts can be enrolled.");
+  if (
+    !studentRow ||
+    studentRow.role !== "student" ||
+    studentRow.organizationId !== user.organization_id
+  ) {
+    throw new HttpError(400, "Only student accounts from your school can be enrolled.");
   }
 
   try {
@@ -430,12 +484,18 @@ export async function enrollStudentStaff(
 
 export async function unenrollStudentStaff(user: AuthenticatedProfile, enrollmentId: string) {
   const [enr] = await db
-    .select({ id: enrollments.id, teacherId: courses.teacherId })
+    .select({
+      id: enrollments.id,
+      teacherId: courses.teacherId,
+      organizationId: courses.organizationId,
+    })
     .from(enrollments)
     .innerJoin(courses, eq(courses.id, enrollments.courseId))
     .where(eq(enrollments.id, enrollmentId))
     .limit(1);
-  if (!enr) throw new HttpError(404, "Enrollment not found.");
+  if (!enr || enr.organizationId !== user.organization_id) {
+    throw new HttpError(404, "Enrollment not found.");
+  }
   if (user.role !== "admin" && enr.teacherId !== user.id) {
     throw new HttpError(403, "Forbidden.");
   }
@@ -457,7 +517,9 @@ export async function saveStaffQuestion(
   },
 ) {
   const [course] = await db.select().from(courses).where(eq(courses.id, input.course_id)).limit(1);
-  if (!course) throw new HttpError(404, "Course not found.");
+  if (!course || course.organizationId !== user.organization_id) {
+    throw new HttpError(404, "Course not found.");
+  }
   if (user.role !== "admin" && course.teacherId !== user.id) {
     throw new HttpError(403, "Forbidden.");
   }
@@ -485,12 +547,18 @@ export async function saveStaffQuestion(
     let qId = input.id?.trim() || "";
     if (qId) {
       const [existing] = await tx
-        .select({ id: questions.id, teacherId: courses.teacherId })
+        .select({
+          id: questions.id,
+          teacherId: courses.teacherId,
+          organizationId: courses.organizationId,
+        })
         .from(questions)
         .innerJoin(courses, eq(courses.id, questions.courseId))
         .where(eq(questions.id, qId))
         .limit(1);
-      if (!existing) throw new HttpError(404, "Question not found.");
+      if (!existing || existing.organizationId !== user.organization_id) {
+        throw new HttpError(404, "Question not found.");
+      }
       if (user.role !== "admin" && existing.teacherId !== user.id)
         throw new HttpError(403, "Forbidden.");
 
@@ -546,19 +614,25 @@ export async function saveStaffQuestion(
       }
     }
 
-    await writeAudit(tx, user.id, "question.saved", "question", qId, {});
+    await writeAudit(tx, user.organization_id, user.id, "question.saved", "question", qId, {});
     return { id: qId };
   });
 }
 
 export async function deleteStaffQuestion(user: AuthenticatedProfile, questionId: string) {
   const [existing] = await db
-    .select({ id: questions.id, teacherId: courses.teacherId })
+    .select({
+      id: questions.id,
+      teacherId: courses.teacherId,
+      organizationId: courses.organizationId,
+    })
     .from(questions)
     .innerJoin(courses, eq(courses.id, questions.courseId))
     .where(eq(questions.id, questionId))
     .limit(1);
-  if (!existing) throw new HttpError(404, "Question not found.");
+  if (!existing || existing.organizationId !== user.organization_id) {
+    throw new HttpError(404, "Question not found.");
+  }
   if (user.role !== "admin" && existing.teacherId !== user.id)
     throw new HttpError(403, "Forbidden.");
 
@@ -579,7 +653,7 @@ export async function deleteStaffQuestion(user: AuthenticatedProfile, questionId
 }
 
 export async function getStaffExamDetails(user: AuthenticatedProfile, examId: string) {
-  const allowed = await canManageExam(user.id, user.role, examId);
+  const allowed = await canManageExam(user.id, user.role, user.organization_id, examId);
   if (!allowed) throw new HttpError(403, "Forbidden.");
 
   const [exam] = await db.select().from(exams).where(eq(exams.id, examId)).limit(1);
@@ -640,7 +714,9 @@ export async function saveStaffExam(
   publish: boolean,
 ) {
   const [course] = await db.select().from(courses).where(eq(courses.id, input.course_id)).limit(1);
-  if (!course) throw new HttpError(404, "Course not found.");
+  if (!course || course.organizationId !== user.organization_id) {
+    throw new HttpError(404, "Course not found.");
+  }
   if (user.role !== "admin" && course.teacherId !== user.id) throw new HttpError(403, "Forbidden.");
 
   const startTime = new Date(input.start_time);
@@ -666,7 +742,7 @@ export async function saveStaffExam(
     if (examId) {
       const [existing] = await tx.select().from(exams).where(eq(exams.id, examId)).limit(1);
       if (!existing) throw new HttpError(404, "Exam not found.");
-      const canEdit = await canManageExam(user.id, user.role, examId);
+      const canEdit = await canManageExam(user.id, user.role, user.organization_id, examId);
       if (!canEdit) throw new HttpError(403, "Forbidden.");
 
       const [attemptRow] = await tx
@@ -770,10 +846,10 @@ export async function saveStaffExam(
           `${input.title.trim()} is scheduled for ${startTime.toUTCString()}.`,
         );
       }
-      await writeAudit(tx, user.id, "exam.published", "exam", examId, {});
+      await writeAudit(tx, user.organization_id, user.id, "exam.published", "exam", examId, {});
     }
 
-    await writeAudit(tx, user.id, "exam.saved", "exam", examId, {});
+    await writeAudit(tx, user.organization_id, user.id, "exam.saved", "exam", examId, {});
     return { id: examId };
   });
 }
@@ -783,7 +859,7 @@ export async function publishOrCloseExamStaff(
   examId: string,
   action: "publish" | "close",
 ) {
-  const allowed = await canManageExam(user.id, user.role, examId);
+  const allowed = await canManageExam(user.id, user.role, user.organization_id, examId);
   if (!allowed) throw new HttpError(403, "Forbidden.");
 
   const [exam] = await db.select().from(exams).where(eq(exams.id, examId)).limit(1);
@@ -820,13 +896,13 @@ export async function publishOrCloseExamStaff(
         `${exam.title} is scheduled for ${exam.startTime.toUTCString()}.`,
       );
     }
-    await writeAudit(tx, user.id, "exam.published", "exam", examId, {});
+    await writeAudit(tx, user.organization_id, user.id, "exam.published", "exam", examId, {});
   });
   return { ok: true };
 }
 
 export async function duplicateStaffExam(user: AuthenticatedProfile, examId: string) {
-  const allowed = await canManageExam(user.id, user.role, examId);
+  const allowed = await canManageExam(user.id, user.role, user.organization_id, examId);
   if (!allowed) throw new HttpError(403, "Forbidden.");
 
   const [src] = await db.select().from(exams).where(eq(exams.id, examId)).limit(1);
@@ -863,13 +939,15 @@ export async function duplicateStaffExam(user: AuthenticatedProfile, examId: str
       });
     }
 
-    await writeAudit(tx, user.id, "exam.duplicated", "exam", created.id, { source: examId });
+    await writeAudit(tx, user.organization_id, user.id, "exam.duplicated", "exam", created.id, {
+      source: examId,
+    });
     return { id: created.id };
   });
 }
 
 export async function deleteStaffExam(user: AuthenticatedProfile, examId: string) {
-  const allowed = await canManageExam(user.id, user.role, examId);
+  const allowed = await canManageExam(user.id, user.role, user.organization_id, examId);
   if (!allowed) throw new HttpError(403, "Forbidden.");
 
   const [hasAttempt] = await db
@@ -890,7 +968,7 @@ export async function deleteStaffExam(user: AuthenticatedProfile, examId: string
 }
 
 export async function getStaffAttemptGrading(user: AuthenticatedProfile, attemptId: string) {
-  const allowed = await canStaffAttempt(user.id, user.role, attemptId);
+  const allowed = await canStaffAttempt(user.id, user.role, user.organization_id, attemptId);
   if (!allowed) throw new HttpError(403, "Forbidden.");
 
   const [attempt] = await db.select().from(attempts).where(eq(attempts.id, attemptId)).limit(1);
@@ -931,7 +1009,7 @@ export async function gradeShortAnswersStaff(
   attemptId: string,
   marksByQuestion: Record<string, number>,
 ) {
-  const allowed = await canStaffAttempt(user.id, user.role, attemptId);
+  const allowed = await canStaffAttempt(user.id, user.role, user.organization_id, attemptId);
   if (!allowed) throw new HttpError(403, "Forbidden.");
 
   await db.transaction(async (tx) => {
@@ -1003,7 +1081,15 @@ export async function gradeShortAnswersStaff(
       });
 
     await tx.update(attempts).set({ status: "Graded" }).where(eq(attempts.id, attemptId));
-    await writeAudit(tx, user.id, "attempt.manual_graded", "attempt", attemptId, {});
+    await writeAudit(
+      tx,
+      user.organization_id,
+      user.id,
+      "attempt.manual_graded",
+      "attempt",
+      attemptId,
+      {},
+    );
   });
 
   return { ok: true };
@@ -1015,7 +1101,7 @@ export async function recordReviewStaff(
   decision: "cleared" | "flagged_confirmed",
   notes?: string | null,
 ) {
-  const allowed = await canStaffAttempt(user.id, user.role, attemptId);
+  const allowed = await canStaffAttempt(user.id, user.role, user.organization_id, attemptId);
   if (!allowed) throw new HttpError(403, "Forbidden.");
 
   await db.transaction(async (tx) => {
@@ -1052,7 +1138,9 @@ export async function recordReviewStaff(
       "Integrity review completed",
       "A teacher completed the integrity review of your attempt.",
     );
-    await writeAudit(tx, user.id, "review.decision", "attempt", attemptId, { decision });
+    await writeAudit(tx, user.organization_id, user.id, "review.decision", "attempt", attemptId, {
+      decision,
+    });
   });
 
   return { ok: true };
@@ -1070,7 +1158,7 @@ export async function reviewEventStaff(
     .where(eq(proctoringEvents.id, eventId))
     .limit(1);
   if (!ev) throw new HttpError(404, "Event not found.");
-  const allowed = await canStaffAttempt(user.id, user.role, ev.attemptId);
+  const allowed = await canStaffAttempt(user.id, user.role, user.organization_id, ev.attemptId);
   if (!allowed) throw new HttpError(403, "Forbidden.");
 
   await db
@@ -1083,7 +1171,15 @@ export async function reviewEventStaff(
     })
     .where(eq(proctoringEvents.id, eventId));
 
-  await writeAudit(db, user.id, "event.reviewed", "proctoring_event", eventId, { status });
+  await writeAudit(
+    db,
+    user.organization_id,
+    user.id,
+    "event.reviewed",
+    "proctoring_event",
+    eventId,
+    { status },
+  );
   return { ok: true };
 }
 
@@ -1102,7 +1198,7 @@ async function publishAttemptInternal(
       throw new HttpError(400, "Attempt must be graded first.");
     }
 
-    const settings = await loadSettingsMap(tx);
+    const settings = await loadSettingsMap(user.organization_id, tx);
     const retentionDays = Number(settings["retention_days"] ?? 30);
     const now = new Date();
     const retentionUntil = new Date(now.getTime() + retentionDays * 86_400_000);
@@ -1126,20 +1222,28 @@ async function publishAttemptInternal(
       "Result published",
       `Your result for ${exam?.title ?? "your exam"} is now available.`,
     );
-    await writeAudit(tx, user.id, "result.published", "attempt", attemptId, {});
+    await writeAudit(
+      tx,
+      user.organization_id,
+      user.id,
+      "result.published",
+      "attempt",
+      attemptId,
+      {},
+    );
     return "published";
   });
 }
 
 export async function publishAttemptResultStaff(user: AuthenticatedProfile, attemptId: string) {
-  const allowed = await canStaffAttempt(user.id, user.role, attemptId);
+  const allowed = await canStaffAttempt(user.id, user.role, user.organization_id, attemptId);
   if (!allowed) throw new HttpError(403, "Forbidden.");
   const outcome = await publishAttemptInternal(user, attemptId);
   return { outcome };
 }
 
 export async function publishExamResultsStaff(user: AuthenticatedProfile, examId: string) {
-  const allowed = await canManageExam(user.id, user.role, examId);
+  const allowed = await canManageExam(user.id, user.role, user.organization_id, examId);
   if (!allowed) throw new HttpError(403, "Forbidden.");
 
   await sweepOverdueAttempts();
@@ -1169,10 +1273,19 @@ export async function grantRetakeStaff(
   studentId: string,
   reason: string,
 ) {
-  const allowed = await canManageExam(user.id, user.role, examId);
+  const allowed = await canManageExam(user.id, user.role, user.organization_id, examId);
   if (!allowed) throw new HttpError(403, "Forbidden.");
   if (reason.trim().length < 3) {
     throw new HttpError(400, "Please enter a brief reason for allowing a retake.");
+  }
+
+  const [studentProfile] = await db
+    .select({ id: profiles.id, organizationId: profiles.organizationId })
+    .from(profiles)
+    .where(eq(profiles.id, studentId))
+    .limit(1);
+  if (!studentProfile || studentProfile.organizationId !== user.organization_id) {
+    throw new HttpError(404, "Student account not found in your school.");
   }
 
   const [exam] = await db
@@ -1199,7 +1312,7 @@ export async function grantRetakeStaff(
     "Retake granted",
     `You have been granted a retake for ${exam.title}.`,
   );
-  await writeAudit(db, user.id, "retake.granted", "exam", examId, {
+  await writeAudit(db, user.organization_id, user.id, "retake.granted", "exam", examId, {
     student: studentId,
     reason: reason.trim(),
   });
@@ -1214,7 +1327,7 @@ export async function respondAppealStaff(
 ) {
   const [ap] = await db.select().from(appeals).where(eq(appeals.id, appealId)).limit(1);
   if (!ap) throw new HttpError(404, "Appeal not found.");
-  const allowed = await canStaffAttempt(user.id, user.role, ap.attemptId);
+  const allowed = await canStaffAttempt(user.id, user.role, user.organization_id, ap.attemptId);
   if (!allowed) throw new HttpError(403, "Forbidden.");
   if (ap.status !== "pending") throw new HttpError(409, "This appeal has already been answered.");
 
@@ -1244,7 +1357,9 @@ export async function respondAppealStaff(
       "Appeal outcome",
       `Your appeal was ${status}.`,
     );
-    await writeAudit(tx, user.id, "appeal.responded", "appeal", appealId, { status });
+    await writeAudit(tx, user.organization_id, user.id, "appeal.responded", "appeal", appealId, {
+      status,
+    });
   });
 
   return { ok: true };
@@ -1253,10 +1368,16 @@ export async function respondAppealStaff(
 export async function getAdminAuditLogs(user: AuthenticatedProfile) {
   if (user.role !== "admin") throw new HttpError(403, "Only admins can view audit logs.");
   const [logs, profs] = await Promise.all([
-    db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(200),
+    db
+      .select()
+      .from(auditLogs)
+      .where(eq(auditLogs.organizationId, user.organization_id))
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(200),
     db
       .select({ id: profiles.id, full_name: profiles.fullName, email: profiles.email })
-      .from(profiles),
+      .from(profiles)
+      .where(eq(profiles.organizationId, user.organization_id)),
   ]);
   const actorMap = new Map(profs.map((p) => [p.id, p]));
   return logs.map((l) => ({
@@ -1273,28 +1394,51 @@ export async function getAdminAuditLogs(user: AuthenticatedProfile) {
 
 export async function getAdminSettingsMap(user: AuthenticatedProfile) {
   if (user.role !== "admin") throw new HttpError(403, "Only admins can view system settings.");
-  return loadSettingsMap();
+  return loadSettingsMap(user.organization_id);
 }
 
 export async function updateAdminSetting(user: AuthenticatedProfile, key: string, value: unknown) {
   if (user.role !== "admin") throw new HttpError(403, "Only admins can update system settings.");
+  let normalizedValue = value ?? null;
+  if (key === "institution" && value && typeof value === "object" && !Array.isArray(value)) {
+    const inst = value as Record<string, unknown>;
+    const nextName =
+      typeof inst["name"] === "string" && inst["name"].trim().length >= 2
+        ? inst["name"].trim()
+        : user.organization_name;
+    normalizedValue = {
+      ...inst,
+      name: nextName,
+      code: user.organization_code,
+    };
+    if (nextName !== user.organization_name) {
+      await db
+        .update(organizations)
+        .set({ name: nextName })
+        .where(eq(organizations.id, user.organization_id));
+    }
+  }
+
   await db
     .insert(systemSettings)
     .values({
+      organizationId: user.organization_id,
       settingKey: key,
-      settingValue: value ?? null,
+      settingValue: normalizedValue,
       updatedBy: user.id,
       updatedAt: new Date(),
     })
     .onConflictDoUpdate({
-      target: systemSettings.settingKey,
+      target: [systemSettings.organizationId, systemSettings.settingKey],
       set: {
-        settingValue: value ?? null,
+        settingValue: normalizedValue,
         updatedBy: user.id,
         updatedAt: new Date(),
       },
     });
-  await writeAudit(db, user.id, "settings.updated", "setting", key, { value });
+  await writeAudit(db, user.organization_id, user.id, "settings.updated", "setting", key, {
+    value: normalizedValue,
+  });
   return { ok: true };
 }
 
@@ -1304,10 +1448,13 @@ export async function setLegalHoldAdmin(
   hold: boolean,
 ) {
   if (user.role !== "admin") throw new HttpError(403, "Only admins can manage legal holds.");
+  const allowed = await canStaffAttempt(user.id, user.role, user.organization_id, attemptId);
+  if (!allowed) throw new HttpError(404, "Exam attempt not found in your school.");
   await db.update(attempts).set({ legalHold: hold }).where(eq(attempts.id, attemptId));
   await db.update(evidence).set({ legalHold: hold }).where(eq(evidence.attemptId, attemptId));
   await writeAudit(
     db,
+    user.organization_id,
     user.id,
     hold ? "legal_hold.applied" : "legal_hold.released",
     "attempt",
@@ -1320,18 +1467,30 @@ export async function setLegalHoldAdmin(
 export async function purgeExpiredEvidenceAdmin(user: AuthenticatedProfile) {
   if (user.role !== "admin") throw new HttpError(403, "Only admins can delete expired evidence.");
   const now = new Date();
-  const deleted = await db
-    .delete(evidence)
-    .where(
-      and(
-        isNotNull(evidence.retentionUntil),
-        lt(evidence.retentionUntil, now),
-        eq(evidence.legalHold, false),
-      ),
-    )
-    .returning({ storagePath: evidence.storagePath });
+  const orgAttemptRows = await db
+    .select({ id: attempts.id })
+    .from(attempts)
+    .innerJoin(exams, eq(exams.id, attempts.examId))
+    .innerJoin(courses, eq(courses.id, exams.courseId))
+    .where(eq(courses.organizationId, user.organization_id));
+  const orgAttemptIds = orgAttemptRows.map((r) => r.id);
+  const deleted = orgAttemptIds.length
+    ? await db
+        .delete(evidence)
+        .where(
+          and(
+            inArray(evidence.attemptId, orgAttemptIds),
+            isNotNull(evidence.retentionUntil),
+            lt(evidence.retentionUntil, now),
+            eq(evidence.legalHold, false),
+          ),
+        )
+        .returning({ storagePath: evidence.storagePath })
+    : [];
   const paths = deleted.map((d) => d.storagePath);
-  await writeAudit(db, user.id, "evidence.purged", "evidence", null, { count: paths.length });
+  await writeAudit(db, user.organization_id, user.id, "evidence.purged", "evidence", null, {
+    count: paths.length,
+  });
   return { purgedCount: paths.length, paths };
 }
 
@@ -1347,10 +1506,10 @@ export async function getAuthorizedEvidenceUrlServer(
   if (!ev)
     throw new HttpError(404, "You do not have access to this photo, or it could not be found.");
 
-  const allowed = await canStaffAttempt(user.id, user.role, ev.attemptId);
+  const allowed = await canStaffAttempt(user.id, user.role, user.organization_id, ev.attemptId);
   if (!allowed) throw new HttpError(403, "You do not have access to this photo.");
 
-  await writeAudit(db, user.id, "evidence.viewed", "evidence", ev.id, {});
+  await writeAudit(db, user.organization_id, user.id, "evidence.viewed", "evidence", ev.id, {});
   const exp = Math.floor(Date.now() / 1000) + 120;
   const sig = signEvidenceUrlToken(ev.id, exp);
   return {
@@ -1480,7 +1639,14 @@ export async function getSystemHealthServer(user: AuthenticatedProfile) {
     const [row] = await db
       .select({ activeCount: sql<number>`count(*)::int` })
       .from(attempts)
-      .where(inArray(attempts.status, ["InProgress", "Flagged"]));
+      .innerJoin(exams, eq(exams.id, attempts.examId))
+      .innerJoin(courses, eq(courses.id, exams.courseId))
+      .where(
+        and(
+          eq(courses.organizationId, user.organization_id),
+          inArray(attempts.status, ["InProgress", "Flagged"]),
+        ),
+      );
     return {
       status: "ok" as const,
       model_version: "behavioral-baseline",
@@ -1529,6 +1695,7 @@ export async function adminCreateUserServer(
       const [created] = await tx
         .insert(profiles)
         .values({
+          organizationId: actor.organization_id,
           email,
           passwordHash: hashPassword(input.password),
           fullName: input.fullName.trim(),
@@ -1546,7 +1713,7 @@ export async function adminCreateUserServer(
         role: input.role,
       });
 
-      await writeAudit(tx, actor.id, "user.created", "user", created.id, {
+      await writeAudit(tx, actor.organization_id, actor.id, "user.created", "user", created.id, {
         email,
         role: input.role,
       });
@@ -1589,7 +1756,7 @@ export async function adminBulkImportUsersServer(
     }
   }
 
-  await writeAudit(db, actor.id, "user.bulk_import", "user", null, {
+  await writeAudit(db, actor.organization_id, actor.id, "user.bulk_import", "user", null, {
     total: importResults.length,
     succeeded: importResults.filter((r) => r.ok).length,
     failed: importResults.filter((r) => !r.ok).length,
@@ -1611,9 +1778,14 @@ export async function adminUpdateUserRoleServer(
     const [target] = await tx
       .select({ id: profiles.id })
       .from(profiles)
-      .where(eq(profiles.id, input.targetUserId))
+      .where(
+        and(
+          eq(profiles.id, input.targetUserId),
+          eq(profiles.organizationId, actor.organization_id),
+        ),
+      )
       .limit(1);
-    if (!target) throw new HttpError(404, "Account not found.");
+    if (!target) throw new HttpError(404, "Account not found in your school.");
 
     await tx.delete(userRoles).where(eq(userRoles.userId, input.targetUserId));
     await tx.insert(userRoles).values({ userId: input.targetUserId, role: input.role });
@@ -1621,12 +1793,25 @@ export async function adminUpdateUserRoleServer(
       await tx
         .update(profiles)
         .set({ status: input.status, updatedAt: new Date() })
-        .where(eq(profiles.id, input.targetUserId));
+        .where(
+          and(
+            eq(profiles.id, input.targetUserId),
+            eq(profiles.organizationId, actor.organization_id),
+          ),
+        );
     }
-    await writeAudit(tx, actor.id, "user.access_updated", "user", input.targetUserId, {
-      role: input.role,
-      status: input.status ?? null,
-    });
+    await writeAudit(
+      tx,
+      actor.organization_id,
+      actor.id,
+      "user.access_updated",
+      "user",
+      input.targetUserId,
+      {
+        role: input.role,
+        status: input.status ?? null,
+      },
+    );
   });
 
   return { ok: true };
@@ -1654,11 +1839,21 @@ export async function adminEditUserServer(
       semester: input.semester.trim() || null,
       updatedAt: new Date(),
     })
-    .where(eq(profiles.id, input.targetUserId))
+    .where(
+      and(eq(profiles.id, input.targetUserId), eq(profiles.organizationId, actor.organization_id)),
+    )
     .returning({ id: profiles.id });
 
-  if (!updated) throw new HttpError(404, "User account not found.");
-  await writeAudit(db, actor.id, "user.profile_updated", "user", input.targetUserId, {});
+  if (!updated) throw new HttpError(404, "User account not found in your school.");
+  await writeAudit(
+    db,
+    actor.organization_id,
+    actor.id,
+    "user.profile_updated",
+    "user",
+    input.targetUserId,
+    {},
+  );
   return { ok: true };
 }
 
@@ -1667,6 +1862,13 @@ export async function adminDeleteUserServer(actor: AuthenticatedProfile, targetU
   if (targetUserId === actor.id) {
     throw new HttpError(400, "You cannot delete your own admin account.");
   }
+
+  const [target] = await db
+    .select({ email: profiles.email })
+    .from(profiles)
+    .where(and(eq(profiles.id, targetUserId), eq(profiles.organizationId, actor.organization_id)))
+    .limit(1);
+  if (!target) throw new HttpError(404, "Account not found in your school.");
 
   const [courseRow] = await db
     .select({ id: courses.id })
@@ -1685,14 +1887,11 @@ export async function adminDeleteUserServer(actor: AuthenticatedProfile, targetU
     );
   }
 
-  const [target] = await db
-    .select({ email: profiles.email })
-    .from(profiles)
-    .where(eq(profiles.id, targetUserId))
-    .limit(1);
-  if (!target) throw new HttpError(404, "Account not found.");
-
-  await db.delete(profiles).where(eq(profiles.id, targetUserId));
-  await writeAudit(db, actor.id, "user.deleted", "user", targetUserId, { email: target.email });
+  await db
+    .delete(profiles)
+    .where(and(eq(profiles.id, targetUserId), eq(profiles.organizationId, actor.organization_id)));
+  await writeAudit(db, actor.organization_id, actor.id, "user.deleted", "user", targetUserId, {
+    email: target.email,
+  });
   return { ok: true };
 }

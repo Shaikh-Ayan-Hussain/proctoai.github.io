@@ -4,6 +4,9 @@ import type { UserRole } from "@/lib/proctoai-domain";
 
 export interface AuthUser {
   id: string;
+  organization_id: string;
+  organization_name: string;
+  organization_code: string;
   email: string;
   full_name: string;
   user_code: string | null;
@@ -67,16 +70,35 @@ export const apiClient = {
     return res.user;
   },
 
-  async getBootstrapStatus(): Promise<{ hasAdmin: boolean }> {
-    return apiRequest<{ hasAdmin: boolean }>("/api/auth/bootstrap-status", { method: "GET" });
+  async getBootstrapStatus(): Promise<{ hasAdmin: boolean; schoolCount: number }> {
+    return apiRequest<{ hasAdmin: boolean; schoolCount: number }>("/api/auth/bootstrap-status", {
+      method: "GET",
+    });
   },
 
   async bootstrapAdmin(input: {
+    schoolName?: string;
+    schoolCode?: string;
     fullName: string;
     email: string;
     password: string;
   }): Promise<AuthUser> {
     const res = await apiRequest<{ token: string; user: AuthUser }>("/api/auth/bootstrap-admin", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+    setMemorySession(res.token, "local");
+    return res.user;
+  },
+
+  async registerSchool(input: {
+    schoolName: string;
+    schoolCode?: string;
+    fullName: string;
+    email: string;
+    password: string;
+  }): Promise<AuthUser> {
+    const res = await apiRequest<{ token: string; user: AuthUser }>("/api/auth/register-school", {
       method: "POST",
       body: JSON.stringify(input),
     });
@@ -101,6 +123,7 @@ export const apiClient = {
     fullName: string;
     email: string;
     password: string;
+    schoolCode?: string;
     userCode?: string;
     department?: string;
     semester?: string;
@@ -113,13 +136,16 @@ export const apiClient = {
     return res.user;
   },
 
-  async loginWithGoogle(expectedRole?: UserRole): Promise<AuthUser> {
+  async loginWithGoogle(expectedRole?: UserRole, schoolCode?: string): Promise<AuthUser> {
     const idToken = await signInWithGooglePopup();
     try {
+      const payload: Record<string, string> = {};
+      if (expectedRole) payload["expectedRole"] = expectedRole;
+      if (schoolCode?.trim()) payload["schoolCode"] = schoolCode.trim();
       const res = await apiRequest<{ token: string; user: AuthUser }>("/api/auth/google-session", {
         method: "POST",
         headers: { Authorization: `Bearer ${idToken}` },
-        body: JSON.stringify(expectedRole ? { expectedRole } : {}),
+        body: JSON.stringify(payload),
       });
       if (res.token) {
         setMemorySession(res.token, "local");

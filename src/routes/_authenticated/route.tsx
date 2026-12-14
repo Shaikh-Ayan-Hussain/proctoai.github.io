@@ -12,6 +12,9 @@ export interface AuthProfile {
   phone: string | null;
   status: string;
   role: UserRole;
+  organization_id: string;
+  organization_name: string;
+  organization_code: string;
   hasPassword?: boolean;
 }
 
@@ -58,6 +61,9 @@ export const Route = createFileRoute("/_authenticated")({
       phone: user.phone ?? null,
       status: user.status,
       role: user.role,
+      organization_id: user.organization_id,
+      organization_name: user.organization_name,
+      organization_code: user.organization_code,
       hasPassword: user.hasPassword,
     };
 

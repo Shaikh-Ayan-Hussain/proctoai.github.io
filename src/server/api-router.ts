@@ -1,22 +1,26 @@
 import { sql, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, ensureDbReady, isExternalPostgresConfigured } from "../db/index.ts";
-import { attempts, profiles, userRoles } from "../db/schema.ts";
+import { attempts, organizations, profiles, userRoles } from "../db/schema.ts";
 import { adminAuth } from "../lib/firebase-admin.ts";
 import { validatePasswordPolicy } from "../lib/proctoai-domain.ts";
 import {
   buildClearSessionCookieHeader,
   buildSessionCookieHeader,
+  generateSchoolJoinCode,
   getAdminCount,
   getOrCreateGoogleProfile,
+  getSchoolCount,
   hashPassword,
   HttpError,
+  normalizeSchoolCode,
   requireAuthUser,
   resolveRequestUser,
+  seedOrganizationSettings,
   signSessionToken,
   verifyPassword,
 } from "./auth.ts";
-import { loadSettingsMap, mapPgError, writeAudit } from "./helpers.ts";
+import { DEFAULT_SETTINGS_MAP, loadSettingsMap, mapPgError, writeAudit } from "./helpers.ts";
 import {
   adminBulkImportUsersServer,
   adminCreateUserServer,
@@ -114,7 +118,23 @@ export async function handleApiRequest(request: Request): Promise<Response> {
     }
 
     if (method === "GET" && path === "/api/public/settings") {
-      const settings = await loadSettingsMap();
+      const requestedCode = url.searchParams.get("school");
+      let settings: Record<string, unknown> = DEFAULT_SETTINGS_MAP;
+      if (requestedCode) {
+        const [org] = await db
+          .select({ id: organizations.id })
+          .from(organizations)
+          .where(eq(organizations.joinCode, normalizeSchoolCode(requestedCode)))
+          .limit(1);
+        if (org) {
+          settings = await loadSettingsMap(org.id);
+        }
+      } else {
+        const orgs = await db.select({ id: organizations.id }).from(organizations).limit(2);
+        if (orgs.length === 1 && orgs[0]) {
+          settings = await loadSettingsMap(orgs[0].id);
+        }
+      }
       return json({
         institution: settings["institution"],
         camera_policy: settings["camera_policy"],
@@ -131,13 +151,156 @@ export async function handleApiRequest(request: Request): Promise<Response> {
 
     // 2. Auth Routes
     if (method === "GET" && path === "/api/auth/bootstrap-status") {
-      const adminCount = await getAdminCount();
-      return json({ hasAdmin: adminCount > 0 });
+      const [adminCount, schoolCount] = await Promise.all([getAdminCount(), getSchoolCount()]);
+      return json({ hasAdmin: adminCount > 0, schoolCount });
+    }
+
+    if (method === "POST" && path === "/api/auth/register-school") {
+      const body = z
+        .object({
+          schoolName: z.string().trim().min(2, "School or university name is required."),
+          schoolCode: z.string().optional(),
+          fullName: z.string().trim().min(2, "Administrator full name is required."),
+          email: z.string().email("Please enter a valid email address."),
+          password: z.string(),
+        })
+        .parse(await readJson(request));
+
+      const policy = validatePasswordPolicy(body.password);
+      if (!policy.valid) {
+        throw new HttpError(400, policy.reason ?? "Password does not meet requirements.");
+      }
+
+      const customCode = body.schoolCode ? normalizeSchoolCode(body.schoolCode) : "";
+      if (body.schoolCode?.trim() && customCode.length < 3) {
+        throw new HttpError(
+          400,
+          "School Code must be at least 3 letters or numbers (e.g. HARV-101).",
+        );
+      }
+
+      const normalizedEmail = body.email.trim().toLowerCase();
+      const schoolName = body.schoolName.trim();
+
+      let created: {
+        id: string;
+        email: string;
+        orgId: string;
+        orgName: string;
+        orgCode: string;
+      };
+      try {
+        created = await db.transaction(async (tx) => {
+          let orgRow: { id: string; name: string; joinCode: string } | undefined;
+          if (customCode) {
+            const [insertedOrg] = await tx
+              .insert(organizations)
+              .values({ name: schoolName, joinCode: customCode })
+              .returning({
+                id: organizations.id,
+                name: organizations.name,
+                joinCode: organizations.joinCode,
+              });
+            orgRow = insertedOrg;
+          } else {
+            for (let attempt = 0; attempt < 5; attempt++) {
+              const candidate = generateSchoolJoinCode(schoolName);
+              const [existingOrg] = await tx
+                .select({ id: organizations.id })
+                .from(organizations)
+                .where(eq(organizations.joinCode, candidate))
+                .limit(1);
+              if (!existingOrg) {
+                const [insertedOrg] = await tx
+                  .insert(organizations)
+                  .values({ name: schoolName, joinCode: candidate })
+                  .returning({
+                    id: organizations.id,
+                    name: organizations.name,
+                    joinCode: organizations.joinCode,
+                  });
+                orgRow = insertedOrg;
+                break;
+              }
+            }
+          }
+
+          if (!orgRow) {
+            throw new HttpError(500, "Could not generate a unique School Code. Please try again.");
+          }
+
+          await seedOrganizationSettings(tx, orgRow.id, orgRow.name, orgRow.joinCode);
+
+          const [insertedProfile] = await tx
+            .insert(profiles)
+            .values({
+              organizationId: orgRow.id,
+              email: normalizedEmail,
+              passwordHash: hashPassword(body.password),
+              fullName: body.fullName.trim(),
+              userCode: "ADM-01",
+              status: "active",
+            })
+            .returning({ id: profiles.id, email: profiles.email });
+
+          if (!insertedProfile) throw new HttpError(500, "Could not create administrator account.");
+          await tx.insert(userRoles).values({ userId: insertedProfile.id, role: "admin" });
+          await writeAudit(
+            tx,
+            orgRow.id,
+            insertedProfile.id,
+            "school.registered",
+            "organization",
+            orgRow.id,
+            {
+              schoolName: orgRow.name,
+              joinCode: orgRow.joinCode,
+              adminEmail: normalizedEmail,
+            },
+          );
+
+          return {
+            id: insertedProfile.id,
+            email: insertedProfile.email,
+            orgId: orgRow.id,
+            orgName: orgRow.name,
+            orgCode: orgRow.joinCode,
+          };
+        });
+      } catch (err) {
+        throw mapPgError(err, "Could not register school workspace.");
+      }
+
+      const token = signSessionToken(created.id);
+      return json(
+        {
+          token,
+          user: {
+            id: created.id,
+            organization_id: created.orgId,
+            organization_name: created.orgName,
+            organization_code: created.orgCode,
+            email: created.email,
+            full_name: body.fullName.trim(),
+            user_code: "ADM-01",
+            department: null,
+            semester: null,
+            phone: null,
+            status: "active",
+            role: "admin",
+            hasPassword: true,
+          },
+        },
+        201,
+        { "Set-Cookie": buildSessionCookieHeader(request, token) },
+      );
     }
 
     if (method === "POST" && path === "/api/auth/bootstrap-admin") {
       const body = z
         .object({
+          schoolName: z.string().trim().min(2).optional(),
+          schoolCode: z.string().optional(),
           fullName: z.string().trim().min(2, "Full name is required"),
           email: z.string().email("Enter a valid email address"),
           password: z.string(),
@@ -157,8 +320,40 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         if (Number(adminCountRow?.total ?? 0) > 0) {
           throw new HttpError(
             409,
-            "An administrator account already exists. Please sign in normally.",
+            "An administrator account already exists. Please sign in normally or register a new school.",
           );
+        }
+
+        const schoolName = body.schoolName?.trim() || "Apex State University";
+        const requestedCode = body.schoolCode ? normalizeSchoolCode(body.schoolCode) : "";
+        let [org] = await tx
+          .select({
+            id: organizations.id,
+            name: organizations.name,
+            joinCode: organizations.joinCode,
+          })
+          .from(organizations)
+          .limit(1);
+
+        if (!org) {
+          const codeToUse =
+            requestedCode.length >= 3 ? requestedCode : generateSchoolJoinCode(schoolName);
+          const [insertedOrg] = await tx
+            .insert(organizations)
+            .values({ name: schoolName, joinCode: codeToUse })
+            .returning({
+              id: organizations.id,
+              name: organizations.name,
+              joinCode: organizations.joinCode,
+            });
+          if (!insertedOrg) throw new HttpError(500, "Could not create school workspace.");
+          await seedOrganizationSettings(
+            tx,
+            insertedOrg.id,
+            insertedOrg.name,
+            insertedOrg.joinCode,
+          );
+          org = insertedOrg;
         }
 
         const [existingProfile] = await tx
@@ -184,6 +379,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           const [inserted] = await tx
             .insert(profiles)
             .values({
+              organizationId: org.id,
               email: normalizedEmail,
               fullName: body.fullName,
               passwordHash: hashPassword(body.password),
@@ -195,10 +391,17 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         }
 
         await tx.insert(userRoles).values({ userId: profileId, role: "admin" });
-        await writeAudit(tx, profileId, "admin.bootstrapped", "user", profileId, {
+        await writeAudit(tx, org.id, profileId, "admin.bootstrapped", "user", profileId, {
           email: normalizedEmail,
+          schoolName: org.name,
         });
-        return { id: profileId, email: normalizedEmail };
+        return {
+          id: profileId,
+          email: normalizedEmail,
+          orgId: org.id,
+          orgName: org.name,
+          orgCode: org.joinCode,
+        };
       });
 
       const token = signSessionToken(created.id);
@@ -207,6 +410,9 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           token,
           user: {
             id: created.id,
+            organization_id: created.orgId,
+            organization_name: created.orgName,
+            organization_code: created.orgCode,
             email: created.email,
             full_name: body.fullName,
             user_code: null,
@@ -233,13 +439,19 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         .parse(await readJson(request));
 
       const normalizedEmail = body.email.trim().toLowerCase();
-      const [profile] = await db
-        .select()
+      const [row] = await db
+        .select({
+          profile: profiles,
+          orgName: organizations.name,
+          orgCode: organizations.joinCode,
+        })
         .from(profiles)
+        .innerJoin(organizations, eq(organizations.id, profiles.organizationId))
         .where(eq(profiles.email, normalizedEmail))
         .limit(1);
+      const profile = row?.profile;
 
-      if (!profile || !verifyPassword(body.password, profile.passwordHash)) {
+      if (!profile || !row || !verifyPassword(body.password, profile.passwordHash)) {
         if (profile && !profile.passwordHash && profile.firebaseUid) {
           throw new HttpError(401, "This account uses Google sign-in. Click Continue with Google.");
         }
@@ -281,6 +493,9 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           token,
           user: {
             id: profile.id,
+            organization_id: profile.organizationId,
+            organization_name: row.orgName,
+            organization_code: row.orgCode,
             email: profile.email,
             full_name: profile.fullName,
             user_code: profile.userCode,
@@ -303,6 +518,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           fullName: z.string().trim().min(2, "Full name is required"),
           email: z.string().email("Please enter a valid email address."),
           password: z.string(),
+          schoolCode: z.string().optional(),
           userCode: z.string().optional(),
           department: z.string().optional(),
           semester: z.string().optional(),
@@ -314,12 +530,63 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         throw new HttpError(400, policy.reason ?? "Password does not meet requirements.");
 
       const normalizedEmail = body.email.trim().toLowerCase();
-      let created: { id: string; email: string };
+      let created: {
+        id: string;
+        email: string;
+        orgId: string;
+        orgName: string;
+        orgCode: string;
+      };
       try {
         created = await db.transaction(async (tx) => {
+          let org: { id: string; name: string; joinCode: string } | undefined;
+          const requestedCode = body.schoolCode ? normalizeSchoolCode(body.schoolCode) : "";
+
+          if (requestedCode) {
+            const [matched] = await tx
+              .select({
+                id: organizations.id,
+                name: organizations.name,
+                joinCode: organizations.joinCode,
+              })
+              .from(organizations)
+              .where(eq(organizations.joinCode, requestedCode))
+              .limit(1);
+            if (!matched) {
+              throw new HttpError(
+                404,
+                "No school was found with that School Code. Please check the code with your school administrator.",
+              );
+            }
+            org = matched;
+          } else {
+            const existingOrgs = await tx
+              .select({
+                id: organizations.id,
+                name: organizations.name,
+                joinCode: organizations.joinCode,
+              })
+              .from(organizations)
+              .limit(2);
+            if (existingOrgs.length === 1 && existingOrgs[0]) {
+              org = existingOrgs[0];
+            } else if (existingOrgs.length === 0) {
+              throw new HttpError(
+                400,
+                "No school workspace exists yet. Please register your school first or enter a valid School Code.",
+              );
+            } else {
+              throw new HttpError(
+                400,
+                "Please enter your School Code to join the right school or university.",
+              );
+            }
+          }
+
           const [inserted] = await tx
             .insert(profiles)
             .values({
+              organizationId: org.id,
               email: normalizedEmail,
               passwordHash: hashPassword(body.password),
               fullName: body.fullName.trim(),
@@ -332,11 +599,17 @@ export async function handleApiRequest(request: Request): Promise<Response> {
 
           if (!inserted) throw new HttpError(500, "Could not create account.");
           await tx.insert(userRoles).values({ userId: inserted.id, role: "student" });
-          await writeAudit(tx, inserted.id, "user.registered", "user", inserted.id, {
+          await writeAudit(tx, org.id, inserted.id, "user.registered", "user", inserted.id, {
             email: normalizedEmail,
             role: "student",
           });
-          return inserted;
+          return {
+            id: inserted.id,
+            email: inserted.email,
+            orgId: org.id,
+            orgName: org.name,
+            orgCode: org.joinCode,
+          };
         });
       } catch (err) {
         throw mapPgError(err, "Could not create account.");
@@ -348,6 +621,9 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           token,
           user: {
             id: created.id,
+            organization_id: created.orgId,
+            organization_name: created.orgName,
+            organization_code: created.orgCode,
             email: created.email,
             full_name: body.fullName.trim(),
             user_code: body.userCode?.trim() || null,
@@ -369,8 +645,15 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
       if (!token) throw new HttpError(401, "Missing Google sign-in token.");
 
+      const body = await readJson<{
+        expectedRole?: "student" | "teacher" | "admin";
+        schoolCode?: string;
+      }>(request).catch(
+        () => ({}) as { expectedRole?: "student" | "teacher" | "admin"; schoolCode?: string },
+      );
+
       const decoded = await adminAuth.verifyIdToken(token);
-      const user = await getOrCreateGoogleProfile(decoded);
+      const user = await getOrCreateGoogleProfile(decoded, { schoolCode: body.schoolCode });
       if (user.status === "inactive") {
         throw new HttpError(
           403,
@@ -379,9 +662,6 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         );
       }
 
-      const body = await readJson<{ expectedRole?: "student" | "teacher" | "admin" }>(
-        request,
-      ).catch(() => ({}) as { expectedRole?: "student" | "teacher" | "admin" });
       if (body.expectedRole && user.role !== body.expectedRole) {
         return json(
           {
@@ -478,7 +758,15 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         .update(profiles)
         .set({ passwordHash: hashPassword(body.newPassword), updatedAt: new Date() })
         .where(eq(profiles.id, user.id));
-      await writeAudit(db, user.id, "user.password_changed", "user", user.id, {});
+      await writeAudit(
+        db,
+        user.organization_id,
+        user.id,
+        "user.password_changed",
+        "user",
+        user.id,
+        {},
+      );
       return json({ ok: true });
     }
 

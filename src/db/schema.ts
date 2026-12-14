@@ -17,20 +17,34 @@ import {
 
 export const appRoleEnum = pgEnum("app_role", ["student", "teacher", "admin"]);
 
-export const profiles = pgTable("profiles", {
+export const organizations = pgTable("organizations", {
   id: uuid("id").primaryKey().defaultRandom(),
-  firebaseUid: text("firebase_uid").unique(),
-  passwordHash: text("password_hash"),
-  fullName: text("full_name").notNull().default(""),
-  email: text("email").notNull().unique(),
-  userCode: text("user_code"),
-  department: text("department"),
-  semester: text("semester"),
-  phone: text("phone"),
-  status: text("status").notNull().default("active"),
+  name: text("name").notNull(),
+  joinCode: text("join_code").notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const profiles = pgTable(
+  "profiles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    firebaseUid: text("firebase_uid").unique(),
+    passwordHash: text("password_hash"),
+    fullName: text("full_name").notNull().default(""),
+    email: text("email").notNull().unique(),
+    userCode: text("user_code"),
+    department: text("department"),
+    semester: text("semester"),
+    phone: text("phone"),
+    status: text("status").notNull().default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("profiles_org_idx").on(t.organizationId)],
+);
 
 export const userRoles = pgTable(
   "user_roles",
@@ -44,17 +58,27 @@ export const userRoles = pgTable(
   (t) => [unique("user_roles_user_id_role_key").on(t.userId, t.role)],
 );
 
-export const systemSettings = pgTable("system_settings", {
-  settingKey: text("setting_key").primaryKey(),
-  settingValue: jsonb("setting_value").notNull(),
-  updatedBy: uuid("updated_by"),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const systemSettings = pgTable(
+  "system_settings",
+  {
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    settingKey: text("setting_key").notNull(),
+    settingValue: jsonb("setting_value").notNull(),
+    updatedBy: uuid("updated_by"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.settingKey] })],
+);
 
 export const auditLogs = pgTable(
   "audit_logs",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
     actorId: uuid("actor_id"),
     action: text("action").notNull(),
     targetType: text("target_type"),
@@ -62,7 +86,10 @@ export const auditLogs = pgTable(
     details: jsonb("details").notNull().default({}),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("audit_logs_target_idx").on(t.targetType, t.targetId, t.createdAt)],
+  (t) => [
+    index("audit_logs_target_idx").on(t.targetType, t.targetId, t.createdAt),
+    index("audit_logs_org_created_idx").on(t.organizationId, t.createdAt),
+  ],
 );
 
 export const notifications = pgTable(
@@ -81,16 +108,23 @@ export const notifications = pgTable(
   (t) => [index("notifications_user_read_idx").on(t.userId, t.readAt)],
 );
 
-export const courses = pgTable("courses", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  courseCode: text("course_code").notNull().unique(),
-  courseName: text("course_name").notNull(),
-  department: text("department"),
-  teacherId: uuid("teacher_id")
-    .notNull()
-    .references(() => profiles.id, { onDelete: "restrict" }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const courses = pgTable(
+  "courses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    courseCode: text("course_code").notNull(),
+    courseName: text("course_name").notNull(),
+    department: text("department"),
+    teacherId: uuid("teacher_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("courses_org_course_code_key").on(t.organizationId, t.courseCode)],
+);
 
 export const enrollments = pgTable(
   "enrollments",
@@ -353,7 +387,16 @@ export const retakeGrants = pgTable("retake_grants", {
   usedAttemptId: uuid("used_attempt_id"),
 });
 
-export const profilesRelations = relations(profiles, ({ many }) => ({
+export const organizationsRelations = relations(organizations, ({ many }) => ({
+  profiles: many(profiles),
+  courses: many(courses),
+}));
+
+export const profilesRelations = relations(profiles, ({ one, many }) => ({
+  organization: one(organizations, {
+    fields: [profiles.organizationId],
+    references: [organizations.id],
+  }),
   roles: many(userRoles),
   taughtCourses: many(courses),
   enrollments: many(enrollments),
@@ -361,6 +404,10 @@ export const profilesRelations = relations(profiles, ({ many }) => ({
 }));
 
 export const coursesRelations = relations(courses, ({ one, many }) => ({
+  organization: one(organizations, {
+    fields: [courses.organizationId],
+    references: [organizations.id],
+  }),
   teacher: one(profiles, { fields: [courses.teacherId], references: [profiles.id] }),
   enrollments: many(enrollments),
   questions: many(questions),

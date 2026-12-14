@@ -34,7 +34,8 @@ function StudentLayout() {
           <ShieldAlert className="mx-auto h-10 w-10 text-destructive" />
           <h1 className="text-xl font-bold">403 — Student Portal Restricted</h1>
           <p className="text-sm text-muted-foreground">
-            You are signed in as a <span className="font-semibold capitalize">{profile.role}</span>. Please open your own portal instead.
+            You are signed in as a <span className="font-semibold capitalize">{profile.role}</span>.
+            Please open your own portal instead.
           </p>
           <Button asChild>
             <Link to={home}>Go to {profile.role === "admin" ? "Admin" : "Teacher"} Portal</Link>
@@ -48,17 +49,35 @@ function StudentLayout() {
 
   const navItems = [
     { label: "Dashboard", to: "/student", icon: <LayoutDashboard className="h-4 w-4" /> },
-    { label: "Available Exams", to: "/student/available", icon: <ClipboardList className="h-4 w-4" /> },
-    { label: "Upcoming Exams", to: "/student/upcoming", icon: <CalendarClock className="h-4 w-4" /> },
-    { label: "Completed Exams", to: "/student/completed", icon: <CheckCircle2 className="h-4 w-4" /> },
+    {
+      label: "Available Exams",
+      to: "/student/available",
+      icon: <ClipboardList className="h-4 w-4" />,
+    },
+    {
+      label: "Upcoming Exams",
+      to: "/student/upcoming",
+      icon: <CalendarClock className="h-4 w-4" />,
+    },
+    {
+      label: "Completed Exams",
+      to: "/student/completed",
+      icon: <CheckCircle2 className="h-4 w-4" />,
+    },
     { label: "Exam History", to: "/student/history", icon: <History className="h-4 w-4" /> },
     { label: "Results & Grades", to: "/student/results", icon: <Award className="h-4 w-4" /> },
-    { label: "Notifications", to: "/student/notifications", icon: <Bell className="h-4 w-4" />, badge: unread },
+    {
+      label: "Notifications",
+      to: "/student/notifications",
+      icon: <Bell className="h-4 w-4" />,
+      badge: unread,
+    },
   ];
 
   return (
     <PortalShell
       roleLabel="Student Portal"
+      organizationName={profile.organization_name}
       userName={profile.full_name}
       userCode={profile.user_code}
       navItems={navItems}

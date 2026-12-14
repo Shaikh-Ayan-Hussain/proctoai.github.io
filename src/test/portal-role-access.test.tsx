@@ -60,6 +60,9 @@ vi.mock("@/lib/api-client", () => {
         if (!mockState.session.user) return null;
         return {
           id: mockState.session.user.id,
+          organization_id: "org-1",
+          organization_name: "Apex State University",
+          organization_code: "APEX-1001",
           email: mockState.session.user.email,
           full_name: mockState.session.fullName,
           user_code: mockState.session.role === "admin" ? "ADM-01" : "FAC-101",
@@ -72,7 +75,7 @@ vi.mock("@/lib/api-client", () => {
         };
       }),
       logout: mockState.signOut,
-      getBootstrapStatus: vi.fn(async () => ({ hasAdmin: true })),
+      getBootstrapStatus: vi.fn(async () => ({ hasAdmin: true, schoolCount: 1 })),
       get: vi.fn(async (path: string) => {
         if (path === "/api/staff/workspace") return emptyWorkspace;
         if (path === "/api/student/dashboard") {

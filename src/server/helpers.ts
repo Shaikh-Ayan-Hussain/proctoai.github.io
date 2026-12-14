@@ -83,15 +83,26 @@ export function mapPgError(err: unknown, fallback: string): HttpError {
     message.includes("unique constraint")
   ) {
     if (
+      constraint.includes("organizations_join_code") ||
+      constraint.includes("join_code") ||
+      message.includes("join_code")
+    ) {
+      return new HttpError(409, "This School Code is already in use. Please choose another code.");
+    }
+    if (
       constraint.includes("enrollments_course_id_student_id_key") ||
       constraint.includes("enrollment")
     ) {
       return new HttpError(409, "This student is already enrolled in this course.");
     }
-    if (constraint.includes("courses_course_code") || constraint.includes("course_code")) {
+    if (
+      constraint.includes("courses_org_course_code") ||
+      constraint.includes("courses_course_code") ||
+      constraint.includes("course_code")
+    ) {
       return new HttpError(
         409,
-        "A course with this course code already exists. Please use a different code.",
+        "A course with this course code already exists in your school. Please use a different code.",
       );
     }
     if (constraint.includes("profiles_email") || constraint.includes("email")) {
@@ -131,6 +142,7 @@ export function mapPgError(err: unknown, fallback: string): HttpError {
 
 export async function writeAudit(
   executor: DbOrTx,
+  organizationId: string,
   actorId: string | null,
   action: string,
   targetType: string | null,
@@ -138,6 +150,7 @@ export async function writeAudit(
   details: Record<string, unknown> = {},
 ): Promise<void> {
   await executor.insert(auditLogs).values({
+    organizationId,
     actorId,
     action,
     targetType,
@@ -161,8 +174,14 @@ export async function createNotification(
   });
 }
 
-export async function loadSettingsMap(executor: DbOrTx = db): Promise<Record<string, unknown>> {
-  const rows = await executor.select().from(systemSettings);
+export async function loadSettingsMap(
+  organizationId: string,
+  executor: DbOrTx = db,
+): Promise<Record<string, unknown>> {
+  const rows = await executor
+    .select()
+    .from(systemSettings)
+    .where(eq(systemSettings.organizationId, organizationId));
   const map: Record<string, unknown> = { ...DEFAULT_SETTINGS_MAP };
   for (const row of rows) {
     map[row.settingKey] = row.settingValue;
@@ -375,34 +394,38 @@ export async function sweepOverdueAttempts(studentId?: string): Promise<number> 
 export async function canManageExam(
   userId: string,
   role: string,
+  organizationId: string,
   examId: string,
 ): Promise<boolean> {
-  if (role === "admin") return true;
-  if (role !== "teacher") return false;
+  if (role !== "admin" && role !== "teacher") return false;
   const [row] = await db
-    .select({ teacherId: courses.teacherId })
+    .select({ teacherId: courses.teacherId, organizationId: courses.organizationId })
     .from(exams)
     .innerJoin(courses, eq(courses.id, exams.courseId))
     .where(eq(exams.id, examId))
     .limit(1);
-  return row?.teacherId === userId;
+  if (!row || row.organizationId !== organizationId) return false;
+  if (role === "admin") return true;
+  return row.teacherId === userId;
 }
 
 export async function canStaffAttempt(
   userId: string,
   role: string,
+  organizationId: string,
   attemptId: string,
 ): Promise<boolean> {
-  if (role === "admin") return true;
-  if (role !== "teacher") return false;
+  if (role !== "admin" && role !== "teacher") return false;
   const [row] = await db
-    .select({ teacherId: courses.teacherId })
+    .select({ teacherId: courses.teacherId, organizationId: courses.organizationId })
     .from(attempts)
     .innerJoin(exams, eq(exams.id, attempts.examId))
     .innerJoin(courses, eq(courses.id, exams.courseId))
     .where(eq(attempts.id, attemptId))
     .limit(1);
-  return row?.teacherId === userId;
+  if (!row || row.organizationId !== organizationId) return false;
+  if (role === "admin") return true;
+  return row.teacherId === userId;
 }
 
 export async function isStudentEnrolled(studentId: string, courseId: string): Promise<boolean> {

@@ -207,23 +207,46 @@ function Index() {
             <h1 className="text-4xl leading-[1.1] font-extrabold tracking-tight text-foreground sm:text-5xl lg:text-6xl">
               <SplitText text="Simple Exams." />
               <br />
-              <SplitText text="Fair Monitoring." wordClassName="procto-gradient-text" startDelay={0.18} />
+              <SplitText
+                text="Fair Monitoring."
+                wordClassName="procto-gradient-text"
+                startDelay={0.18}
+              />
             </h1>
             <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-              Run online exams with easy question setup, fullscreen test mode, helpful camera checks, and fast grading
-              — all in one simple place.
+              Run online exams with easy question setup, fullscreen test mode, helpful camera
+              checks, and fast grading — all in one simple place.
             </p>
             <div className="flex flex-wrap items-center gap-3.5 pt-1">
               <Magnet>
-                <Button asChild size="lg" className="h-12 rounded-full px-7 text-sm font-semibold shadow-md">
-                  <Link to="/register">
-                    Get Started
+                <Button
+                  asChild
+                  size="lg"
+                  className="h-12 rounded-full px-7 text-sm font-semibold shadow-md"
+                >
+                  <Link to="/register-school">
+                    Register Your School
                     <ArrowRight className="ml-2 h-4 w-4" />
                   </Link>
                 </Button>
               </Magnet>
               <Magnet>
-                <Button asChild variant="outline" size="lg" className="h-12 rounded-full bg-card px-6 text-sm font-semibold">
+                <Button
+                  asChild
+                  variant="outline"
+                  size="lg"
+                  className="h-12 rounded-full bg-card px-6 text-sm font-semibold"
+                >
+                  <Link to="/register">Student Sign Up</Link>
+                </Button>
+              </Magnet>
+              <Magnet>
+                <Button
+                  asChild
+                  variant="ghost"
+                  size="lg"
+                  className="h-12 rounded-full px-5 text-sm font-semibold"
+                >
                   <Link to="/demo" search={{ role: "student" }}>
                     <PlayCircle className="mr-2 h-4 w-4 text-primary" />
                     Try Demo
@@ -237,7 +260,10 @@ function Index() {
                 { icon: BarChart3, label: "Instant Exam Scores" },
                 { icon: ShieldCheck, label: "Fullscreen Exam Lock" },
               ].map((t) => (
-                <div key={t.label} className="flex items-center gap-2 rounded-xl border border-border bg-card/80 px-3 py-2.5 text-xs font-semibold text-foreground">
+                <div
+                  key={t.label}
+                  className="flex items-center gap-2 rounded-xl border border-border bg-card/80 px-3 py-2.5 text-xs font-semibold text-foreground"
+                >
                   <t.icon className="h-4 w-4 shrink-0 text-primary" />
                   <span>{t.label}</span>
                 </div>
@@ -258,10 +284,22 @@ function Index() {
           </p>
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { title: "Helpful Monitoring", desc: "Tracks fullscreen exits, tab switches, and head movement clearly" },
-              { title: "All-in-One Setup", desc: "Courses, question banks, and timed online exams in one place" },
-              { title: "Fast Results", desc: "Live exam timers, auto-saving answers, and quick grading" },
-              { title: "Privacy First", desc: "Asks permission before camera use and deletes old photos in 30 days" },
+              {
+                title: "Helpful Monitoring",
+                desc: "Tracks fullscreen exits, tab switches, and head movement clearly",
+              },
+              {
+                title: "All-in-One Setup",
+                desc: "Courses, question banks, and timed online exams in one place",
+              },
+              {
+                title: "Fast Results",
+                desc: "Live exam timers, auto-saving answers, and quick grading",
+              },
+              {
+                title: "Privacy First",
+                desc: "Asks permission before camera use and deletes old photos in 30 days",
+              },
             ].map((item) => (
               <div key={item.title} className="rounded-xl border border-border bg-background p-4">
                 <div className="text-sm font-semibold text-foreground">{item.title}</div>
@@ -387,19 +425,34 @@ function Index() {
               Fair Monitoring. Teachers Always Decide.
             </h2>
             <p className="text-base leading-relaxed text-muted-foreground">
-              Alerts and risk scores only help teachers spot unusual activity. A student is never marked down without a teacher checking first.
+              Alerts and risk scores only help teachers spot unusual activity. A student is never
+              marked down without a teacher checking first.
             </p>
             <div className="space-y-3 pt-2">
               {[
-                { title: "Clear Camera Permission", desc: "Students give permission before the camera turns on during an exam." },
-                { title: "Photos Only When Needed", desc: "Only quick snapshot photos are saved during alerts instead of full video recordings." },
-                { title: "Teacher Review & Appeals", desc: "Teachers check every alert, and students have 7 days to ask for a review." },
+                {
+                  title: "Clear Camera Permission",
+                  desc: "Students give permission before the camera turns on during an exam.",
+                },
+                {
+                  title: "Photos Only When Needed",
+                  desc: "Only quick snapshot photos are saved during alerts instead of full video recordings.",
+                },
+                {
+                  title: "Teacher Review & Appeals",
+                  desc: "Teachers check every alert, and students have 7 days to ask for a review.",
+                },
               ].map((item) => (
-                <div key={item.title} className="flex items-start gap-3 rounded-xl border border-border bg-background p-4">
+                <div
+                  key={item.title}
+                  className="flex items-start gap-3 rounded-xl border border-border bg-background p-4"
+                >
                   <UserCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
                   <div>
                     <div className="text-sm font-semibold text-foreground">{item.title}</div>
-                    <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{item.desc}</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                      {item.desc}
+                    </p>
                   </div>
                 </div>
               ))}
@@ -409,22 +462,29 @@ function Index() {
             <div className="procto-card space-y-4 p-6">
               <div className="flex items-center justify-between">
                 <div className="text-sm font-semibold text-foreground">Data & Privacy Rules</div>
-                <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-success">Active</span>
+                <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-success">
+                  Active
+                </span>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl bg-background p-4">
                   <div className="text-xs text-muted-foreground">Photo Cleanup</div>
                   <div className="mt-1 text-2xl font-bold text-foreground tnum">30 Days</div>
-                  <div className="mt-1 text-[11px] text-muted-foreground">After results are shared</div>
+                  <div className="mt-1 text-[11px] text-muted-foreground">
+                    After results are shared
+                  </div>
                 </div>
                 <div className="rounded-xl bg-background p-4">
                   <div className="text-xs text-muted-foreground">Appeal Time</div>
                   <div className="mt-1 text-2xl font-bold text-primary tnum">7 Days</div>
-                  <div className="mt-1 text-[11px] text-muted-foreground">To ask for a re-check</div>
+                  <div className="mt-1 text-[11px] text-muted-foreground">
+                    To ask for a re-check
+                  </div>
                 </div>
               </div>
               <div className="rounded-xl border border-primary/20 bg-brand-soft p-3.5 text-xs text-brand-soft-foreground">
-                Only the student's teacher and school admin can view exam photos, and every view is logged.
+                Only the student's teacher and school admin can view exam photos, and every view is
+                logged.
               </div>
             </div>
           </div>
@@ -442,7 +502,7 @@ function Index() {
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3.5">
             <Button asChild size="lg" className="h-12 rounded-full px-8">
-              <Link to="/register">Get Started</Link>
+              <Link to="/register-school">Register Your School</Link>
             </Button>
             <Button
               asChild
@@ -450,7 +510,17 @@ function Index() {
               variant="outline"
               className="h-12 rounded-full border-navy-foreground/25 bg-navy-foreground/10 px-8 text-navy-foreground hover:bg-navy-foreground/20"
             >
-              <Link to="/demo" search={{ role: "teacher" }}>Explore Demo</Link>
+              <Link to="/register">Join as Student</Link>
+            </Button>
+            <Button
+              asChild
+              size="lg"
+              variant="outline"
+              className="h-12 rounded-full border-navy-foreground/25 bg-navy-foreground/10 px-8 text-navy-foreground hover:bg-navy-foreground/20"
+            >
+              <Link to="/demo" search={{ role: "teacher" }}>
+                Explore Demo
+              </Link>
             </Button>
           </div>
         </div>
@@ -462,33 +532,87 @@ function Index() {
           <div className="space-y-3">
             <ProctoLogo inverted size="sm" />
             <p className="text-xs leading-relaxed text-navy-foreground/75">
-              Smart Online Exam Proctoring System for universities and institutions. Smarter Exams. Secure Assessments.
+              Smart Online Exam Proctoring System for universities and institutions. Smarter Exams.
+              Secure Assessments.
             </p>
           </div>
           <div>
-            <div className="text-xs font-semibold tracking-wider uppercase text-navy-foreground/60">Navigation</div>
+            <div className="text-xs font-semibold tracking-wider uppercase text-navy-foreground/60">
+              Navigation
+            </div>
             <ul className="mt-3 space-y-2 text-sm text-navy-foreground/80">
-              <li><a href="#home" className="hover:text-primary">Home</a></li>
-              <li><a href="#features" className="hover:text-primary">Features</a></li>
-              <li><a href="#how-it-works" className="hover:text-primary">How It Works</a></li>
-              <li><a href="#privacy" className="hover:text-primary">About</a></li>
+              <li>
+                <a href="#home" className="hover:text-primary">
+                  Home
+                </a>
+              </li>
+              <li>
+                <a href="#features" className="hover:text-primary">
+                  Features
+                </a>
+              </li>
+              <li>
+                <a href="#how-it-works" className="hover:text-primary">
+                  How It Works
+                </a>
+              </li>
+              <li>
+                <a href="#privacy" className="hover:text-primary">
+                  About
+                </a>
+              </li>
             </ul>
           </div>
           <div>
-            <div className="text-xs font-semibold tracking-wider uppercase text-navy-foreground/60">Portals</div>
+            <div className="text-xs font-semibold tracking-wider uppercase text-navy-foreground/60">
+              Portals
+            </div>
             <ul className="mt-3 space-y-2 text-sm text-navy-foreground/80">
-              <li><Link to="/login" search={{ role: "student" }} className="hover:text-primary">Student Portal</Link></li>
-              <li><Link to="/login" search={{ role: "teacher" }} className="hover:text-primary">Teacher Portal</Link></li>
-              <li><Link to="/login" search={{ role: "admin" }} className="hover:text-primary">Admin Portal</Link></li>
-              <li><Link to="/demo" search={{ role: "student" }} className="hover:text-primary">Interactive Demo</Link></li>
+              <li>
+                <Link to="/register-school" className="hover:text-primary">
+                  Register School
+                </Link>
+              </li>
+              <li>
+                <Link to="/login" search={{ role: "student" }} className="hover:text-primary">
+                  Student Portal
+                </Link>
+              </li>
+              <li>
+                <Link to="/login" search={{ role: "teacher" }} className="hover:text-primary">
+                  Teacher Portal
+                </Link>
+              </li>
+              <li>
+                <Link to="/login" search={{ role: "admin" }} className="hover:text-primary">
+                  Admin Portal
+                </Link>
+              </li>
+              <li>
+                <Link to="/demo" search={{ role: "student" }} className="hover:text-primary">
+                  Interactive Demo
+                </Link>
+              </li>
             </ul>
           </div>
           <div>
-            <div className="text-xs font-semibold tracking-wider uppercase text-navy-foreground/60">Admin &amp; Security</div>
+            <div className="text-xs font-semibold tracking-wider uppercase text-navy-foreground/60">
+              Admin &amp; Security
+            </div>
             <ul className="mt-3 space-y-2 text-sm text-navy-foreground/80">
-              <li><a href="#privacy" className="hover:text-primary">Privacy Policy</a></li>
-              <li><a href="#privacy" className="hover:text-primary">Terms of Service</a></li>
-              <li><span className="text-navy-foreground/60">exams@proctoai.edu</span></li>
+              <li>
+                <a href="#privacy" className="hover:text-primary">
+                  Privacy Policy
+                </a>
+              </li>
+              <li>
+                <a href="#privacy" className="hover:text-primary">
+                  Terms of Service
+                </a>
+              </li>
+              <li>
+                <span className="text-navy-foreground/60">exams@proctoai.edu</span>
+              </li>
             </ul>
           </div>
         </div>

@@ -3,7 +3,7 @@ import path from "node:path";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { Pool } from "pg";
-import { DEFAULT_LOCAL_SETTINGS_ROWS, LOCAL_POSTGRES_DDL } from "./bootstrap.ts";
+import { LOCAL_POSTGRES_DDL } from "./bootstrap.ts";
 import * as schema from "./schema.ts";
 
 export type AppDatabase = NodePgDatabase<typeof schema>;
@@ -82,15 +82,6 @@ async function initLocalPgliteDb(): Promise<AppDatabase> {
 
   await client.waitReady;
   await client.exec(LOCAL_POSTGRES_DDL);
-
-  for (const [key, value] of DEFAULT_LOCAL_SETTINGS_ROWS) {
-    await client.query(
-      `INSERT INTO system_settings (setting_key, setting_value)
-       VALUES ($1, $2::jsonb)
-       ON CONFLICT (setting_key) DO NOTHING`,
-      [key, JSON.stringify(value)],
-    );
-  }
 
   global._pgliteClient = client;
   global._appDb = drizzlePglite(client, { schema }) as unknown as AppDatabase;

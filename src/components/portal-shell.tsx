@@ -1,6 +1,15 @@
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Bell, ChevronLeft, ChevronRight, LogOut, Menu, Search, UserCircle2, X } from "lucide-react";
+import {
+  Bell,
+  ChevronLeft,
+  ChevronRight,
+  LogOut,
+  Menu,
+  Search,
+  UserCircle2,
+  X,
+} from "lucide-react";
 import { ProctoLogo } from "@/components/proctoai-brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +26,7 @@ export interface NavItem {
 
 export function PortalShell({
   roleLabel,
+  organizationName,
   userName,
   userCode,
   navItems,
@@ -28,6 +38,7 @@ export function PortalShell({
   children,
 }: {
   roleLabel: string;
+  organizationName?: string;
   userName: string;
   userCode?: string | null;
   navItems: NavItem[];
@@ -81,13 +92,20 @@ export function PortalShell({
       </div>
 
       {!collapsed && (
-        <div className="mx-3 mt-3 flex items-center gap-3 rounded-xl border border-border bg-brand-soft/60 p-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-            {initials || "U"}
-          </div>
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-foreground">{userName}</div>
-            <div className="truncate text-xs text-muted-foreground">{userCode || roleLabel}</div>
+        <div className="mx-3 mt-3 space-y-2 rounded-xl border border-border bg-brand-soft/60 p-2.5">
+          {organizationName && (
+            <div className="truncate border-b border-border/60 pb-1.5 text-[11px] font-semibold tracking-wide text-primary uppercase">
+              {organizationName}
+            </div>
+          )}
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+              {initials || "U"}
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold text-foreground">{userName}</div>
+              <div className="truncate text-xs text-muted-foreground">{userCode || roleLabel}</div>
+            </div>
           </div>
         </div>
       )}
@@ -116,7 +134,9 @@ export function PortalShell({
                 <span
                   className={cn(
                     "rounded-full px-2 py-0.5 text-[11px] font-semibold tnum",
-                    active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-danger-soft text-destructive",
+                    active
+                      ? "bg-primary-foreground/20 text-primary-foreground"
+                      : "bg-danger-soft text-destructive",
                   )}
                 >
                   {item.badge}
@@ -171,8 +191,13 @@ export function PortalShell({
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-navy/40 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
-          <div className="relative z-10 h-full w-72 border-r border-sidebar-border shadow-xl">{sidebarContent}</div>
+          <div
+            className="fixed inset-0 bg-navy/40 backdrop-blur-xs"
+            onClick={() => setMobileOpen(false)}
+          />
+          <div className="relative z-10 h-full w-72 border-r border-sidebar-border shadow-xl">
+            {sidebarContent}
+          </div>
         </div>
       )}
 

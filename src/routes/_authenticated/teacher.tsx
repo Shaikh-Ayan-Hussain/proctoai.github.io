@@ -36,7 +36,8 @@ function TeacherLayout() {
           <ShieldAlert className="mx-auto h-10 w-10 text-destructive" />
           <h1 className="text-xl font-bold">403 — Teacher Portal Restricted</h1>
           <p className="text-sm text-muted-foreground">
-            You are signed in as a <span className="font-semibold capitalize">{profile.role}</span>. Please open your own portal instead.
+            You are signed in as a <span className="font-semibold capitalize">{profile.role}</span>.
+            Please open your own portal instead.
           </p>
           <Button asChild>
             <Link to={home}>Go to {profile.role === "admin" ? "Admin" : "Student"} Portal</Link>
@@ -56,7 +57,12 @@ function TeacherLayout() {
     { label: "Question Bank", to: "/teacher/questions", icon: <BookOpen className="h-4 w-4" /> },
     { label: "Assigned Students", to: "/teacher/students", icon: <Users className="h-4 w-4" /> },
     { label: "Live Monitoring", to: "/teacher/monitoring", icon: <Radio className="h-4 w-4" /> },
-    { label: "Exam Alerts", to: "/teacher/alerts", icon: <AlertTriangle className="h-4 w-4" />, badge: pendingAlerts },
+    {
+      label: "Exam Alerts",
+      to: "/teacher/alerts",
+      icon: <AlertTriangle className="h-4 w-4" />,
+      badge: pendingAlerts,
+    },
     { label: "Student Results", to: "/teacher/results", icon: <Award className="h-4 w-4" /> },
     { label: "Reports", to: "/teacher/reports", icon: <BarChart3 className="h-4 w-4" /> },
   ];
@@ -64,6 +70,7 @@ function TeacherLayout() {
   return (
     <PortalShell
       roleLabel="Teacher Cockpit"
+      organizationName={profile.organization_name}
       userName={profile.full_name}
       userCode={profile.user_code}
       navItems={navItems}

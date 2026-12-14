@@ -87,7 +87,9 @@ export async function getStudentDashboardData(user: AuthenticatedProfile) {
     })
     .from(enrollments)
     .innerJoin(courses, eq(courses.id, enrollments.courseId))
-    .where(eq(enrollments.studentId, user.id));
+    .where(
+      and(eq(enrollments.studentId, user.id), eq(courses.organizationId, user.organization_id)),
+    );
 
   const enrolledCourseIds = enrollRows.map((r) => r.courseId);
 
@@ -231,13 +233,14 @@ export async function getExamMetaForStudent(user: AuthenticatedProfile, examId: 
       status: exams.status,
       course_code: courses.courseCode,
       course_name: courses.courseName,
+      organizationId: courses.organizationId,
     })
     .from(exams)
     .innerJoin(courses, eq(courses.id, exams.courseId))
     .where(eq(exams.id, examId))
     .limit(1);
 
-  if (!row) {
+  if (!row || row.organizationId !== user.organization_id) {
     throw new HttpError(404, "Exam not found.");
   }
 
@@ -248,7 +251,7 @@ export async function getExamMetaForStudent(user: AuthenticatedProfile, examId: 
     }
   }
 
-  const settings = await loadSettingsMap();
+  const settings = await loadSettingsMap(user.organization_id);
   const cameraPolicy =
     typeof settings["camera_policy"] === "string" ? settings["camera_policy"] : "block";
 
@@ -288,6 +291,15 @@ export async function startStudentAttempt(
       const [exam] = await tx.select().from(exams).where(eq(exams.id, examId)).limit(1);
       if (!exam || exam.status !== "published") {
         throw new HttpError(400, "This exam is not published.");
+      }
+
+      const [course] = await tx
+        .select({ organizationId: courses.organizationId })
+        .from(courses)
+        .where(eq(courses.id, exam.courseId))
+        .limit(1);
+      if (!course || course.organizationId !== user.organization_id) {
+        throw new HttpError(404, "Exam not found.");
       }
 
       const [enr] = await tx
@@ -347,7 +359,7 @@ export async function startStudentAttempt(
         unusedGrantId = grant.id;
       }
 
-      const settings = await loadSettingsMap(tx);
+      const settings = await loadSettingsMap(user.organization_id, tx);
       const cameraPolicy =
         typeof settings["camera_policy"] === "string" ? settings["camera_policy"] : "block";
       if (input.camera === "denied" && cameraPolicy === "block") {
@@ -734,7 +746,7 @@ export async function uploadStudentEvidenceFrame(
 
   const mimeMatch = input.dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,/);
   const mimeType = mimeMatch?.[1] ?? "image/jpeg";
-  const settings = await loadSettingsMap();
+  const settings = await loadSettingsMap(user.organization_id);
   const retentionDays = Number(settings["retention_days"] ?? 30);
   const retentionUntil = new Date(Date.now() + retentionDays * 86_400_000);
   const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || "snapshot.jpg";
@@ -873,9 +885,17 @@ export async function submitStudentAppeal(
         );
       }
 
-      await writeAudit(tx, user.id, "appeal.submitted", "attempt", attemptId, {
-        appeal_id: inserted?.id ?? null,
-      });
+      await writeAudit(
+        tx,
+        user.organization_id,
+        user.id,
+        "appeal.submitted",
+        "attempt",
+        attemptId,
+        {
+          appeal_id: inserted?.id ?? null,
+        },
+      );
 
       return inserted;
     });

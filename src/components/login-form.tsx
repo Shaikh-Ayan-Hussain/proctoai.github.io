@@ -60,6 +60,7 @@ export function LoginForm({
 
   // First-time Admin setup state (only shown if zero admins exist)
   const [hasAdmin, setHasAdmin] = useState<boolean>(true);
+  const [adminSchoolName, setAdminSchoolName] = useState("Apex State University");
   const [adminFullName, setAdminFullName] = useState("");
   const [adminEmail, setAdminEmail] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
@@ -156,7 +157,10 @@ export function LoginForm({
         redirectRoleMismatch(err.actualRole);
         return;
       }
-      const msg = formatFriendlyError(err, "Google sign-in could not be completed. Please try again.");
+      const msg = formatFriendlyError(
+        err,
+        "Google sign-in could not be completed. Please try again.",
+      );
       setErrorMsg(msg);
     } finally {
       setGoogleBusy(false);
@@ -178,11 +182,12 @@ export function LoginForm({
     setBootstrapping(true);
     try {
       await apiClient.bootstrapAdmin({
+        schoolName: adminSchoolName.trim() || "Apex State University",
         fullName: adminFullName.trim(),
         email: normalizeEmail(adminEmail),
         password: adminPassword,
       });
-      toast.success("Administrator account created!");
+      toast.success("School workspace and administrator account created!");
       navigate({ to: "/admin" });
     } catch (err) {
       setErrorMsg(formatFriendlyError(err, "Could not create first admin account."));
@@ -191,13 +196,12 @@ export function LoginForm({
     }
   }
 
-  const activeRoleMeta =
-    ROLES.find((r) => r.id === selectedRole) ?? {
-      id: "student",
-      label: "Student",
-      icon: GraduationCap,
-      hint: "student@university.edu",
-    };
+  const activeRoleMeta = ROLES.find((r) => r.id === selectedRole) ?? {
+    id: "student",
+    label: "Student",
+    icon: GraduationCap,
+    hint: "student@university.edu",
+  };
 
   const showFirstTimeAdminSetup = selectedRole === "admin" && !hasAdmin;
 
@@ -223,7 +227,9 @@ export function LoginForm({
                 {activeRoleMeta.label} Login
               </div>
               <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-                {showFirstTimeAdminSetup ? "First-Time Admin Setup" : `${activeRoleMeta.label} Sign In`}
+                {showFirstTimeAdminSetup
+                  ? "First-Time Admin Setup"
+                  : `${activeRoleMeta.label} Sign In`}
               </h1>
               <p className="mt-1.5 text-sm text-muted-foreground">
                 {showFirstTimeAdminSetup
@@ -256,6 +262,17 @@ export function LoginForm({
 
             {showFirstTimeAdminSetup ? (
               <form onSubmit={handleBootstrapAdmin} className="mt-6 space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="admin-setup-school">School / University Name</Label>
+                  <Input
+                    id="admin-setup-school"
+                    value={adminSchoolName}
+                    onChange={(e) => setAdminSchoolName(e.target.value)}
+                    placeholder="Apex State University"
+                    required
+                  />
+                </div>
+
                 <div className="space-y-1.5">
                   <Label htmlFor="admin-setup-name">Admin Full Name</Label>
                   <div className="relative">
@@ -355,7 +372,10 @@ export function LoginForm({
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <Label htmlFor="login-password">Password</Label>
-                    <Link to="/forgot-password" className="text-xs font-medium text-primary hover:underline">
+                    <Link
+                      to="/forgot-password"
+                      className="text-xs font-medium text-primary hover:underline"
+                    >
                       Forgot Password?
                     </Link>
                   </div>
@@ -406,7 +426,12 @@ export function LoginForm({
                   </div>
                 )}
 
-                <Button type="submit" className="w-full" size="lg" disabled={submitting || googleBusy}>
+                <Button
+                  type="submit"
+                  className="w-full"
+                  size="lg"
+                  disabled={submitting || googleBusy}
+                >
                   {submitting ? "Signing in..." : `Sign In as ${activeRoleMeta.label}`}
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
@@ -435,11 +460,19 @@ export function LoginForm({
 
           <div className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5 text-xs">
             <span className="text-muted-foreground">
-              {selectedRole === "student" ? "New student to ProctoAI?" : "Teacher & Admin accounts are created by Admin."}
+              {selectedRole === "student"
+                ? "New student to ProctoAI?"
+                : "Setting up a new school or joining?"}
             </span>
-            <Link to="/register" className="font-semibold text-primary hover:underline">
-              Create Student Account →
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link to="/register" className="font-semibold text-primary hover:underline">
+                Student Sign Up
+              </Link>
+              <span className="text-border">•</span>
+              <Link to="/register-school" className="font-semibold text-primary hover:underline">
+                Register School →
+              </Link>
+            </div>
           </div>
         </div>
 

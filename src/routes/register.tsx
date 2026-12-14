@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Eye, EyeOff, UserPlus } from "lucide-react";
 import { ProctoLogo } from "@/components/proctoai-brand";
@@ -13,10 +13,17 @@ import { validatePasswordPolicy } from "@/lib/proctoai-domain";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/register")({
+  validateSearch: (search: Record<string, unknown>): { school?: string } => {
+    const raw = typeof search["school"] === "string" ? search["school"].trim().toUpperCase() : "";
+    return raw ? { school: raw } : {};
+  },
   head: () => ({
     meta: [
       { title: "Student Registration — ProctoAI" },
-      { name: "description", content: "Create your ProctoAI Student account to access scheduled exams and results." },
+      {
+        name: "description",
+        content: "Create your ProctoAI Student account to access scheduled exams and results.",
+      },
       { property: "og:title", content: "Student Registration — ProctoAI" },
       { property: "og:description", content: "Register as a student on ProctoAI." },
       { property: "og:type", content: "website" },
@@ -28,6 +35,9 @@ export const Route = createFileRoute("/register")({
 
 function RegisterPage() {
   const navigate = useNavigate();
+  const search = Route.useSearch();
+  const [schoolCode, setSchoolCode] = useState(search.school ?? "");
+  const [schoolCount, setSchoolCount] = useState<number>(1);
   const [fullName, setFullName] = useState("");
   const [studentId, setStudentId] = useState("");
   const [email, setEmail] = useState("");
@@ -42,6 +52,23 @@ function RegisterPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [alreadyRegistered, setAlreadyRegistered] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    apiClient
+      .getBootstrapStatus()
+      .then((res) => {
+        if (active) setSchoolCount(res.schoolCount);
+      })
+      .catch(() => {
+        // Ignore offline errors
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const codeRequired = schoolCount > 1;
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
@@ -50,6 +77,10 @@ function RegisterPage() {
     const normalizedEmail = normalizeEmail(email);
     if (!fullName.trim() || !studentId.trim() || !normalizedEmail) {
       setErrorMsg("Please fill in all required fields.");
+      return;
+    }
+    if (codeRequired && !schoolCode.trim()) {
+      setErrorMsg("Please enter your School Code so your account joins the right school.");
       return;
     }
     if (!isValidEmail(normalizedEmail)) {
@@ -76,6 +107,7 @@ function RegisterPage() {
         fullName: fullName.trim(),
         email: normalizedEmail,
         password,
+        ...(schoolCode.trim() ? { schoolCode: schoolCode.trim().toUpperCase() } : {}),
         userCode: studentId.trim().toUpperCase(),
         department: department.trim(),
         semester: semester.trim(),
@@ -94,15 +126,24 @@ function RegisterPage() {
 
   async function handleGoogleSignup() {
     setErrorMsg(null);
+    if (codeRequired && !schoolCode.trim()) {
+      setErrorMsg("Please enter your School Code before continuing with Google.");
+      return;
+    }
     setGoogleBusy(true);
     try {
-      const user = await apiClient.loginWithGoogle();
+      const user = await apiClient.loginWithGoogle(
+        "student",
+        schoolCode.trim() ? schoolCode.trim().toUpperCase() : undefined,
+      );
       toast.success("Signed in with Google!");
       if (user.role === "admin") navigate({ to: "/admin" });
       else if (user.role === "teacher") navigate({ to: "/teacher" });
       else navigate({ to: "/student" });
     } catch (err) {
-      setErrorMsg(formatFriendlyError(err, "Google sign-in could not be completed. Please try again."));
+      setErrorMsg(
+        formatFriendlyError(err, "Google sign-in could not be completed. Please try again."),
+      );
     } finally {
       setGoogleBusy(false);
     }
@@ -115,44 +156,99 @@ function RegisterPage() {
       <div className="procto-card w-full max-w-2xl p-5 sm:p-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <ProctoLogo subtitle="Student Registration" size="sm" />
-          <Link to="/" className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary"
+          >
             <ArrowLeft className="h-3.5 w-3.5" />
             Back to Home
           </Link>
         </div>
 
         <div className="mt-7">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Create Student Account</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            Create Student Account
+          </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Register with your student details to view courses, take exams, and check published grades.
+            Register with your school code and student details to view courses, take exams, and
+            check published grades.
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="reg-school-code">
+              School / University Code{" "}
+              {!codeRequired && (
+                <span className="text-xs font-normal text-muted-foreground">
+                  (Provided by your school)
+                </span>
+              )}
+            </Label>
+            <Input
+              id="reg-school-code"
+              value={schoolCode}
+              onChange={(e) => setSchoolCode(e.target.value.toUpperCase())}
+              placeholder="e.g. APEX-1042"
+              required={codeRequired}
+            />
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="reg-name">Full Name</Label>
-              <Input id="reg-name" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Alex Johnson" required />
+              <Input
+                id="reg-name"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="Alex Johnson"
+                required
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="reg-id">Student ID</Label>
-              <Input id="reg-id" value={studentId} onChange={(e) => setStudentId(e.target.value)} placeholder="STU-1024" required />
+              <Input
+                id="reg-id"
+                value={studentId}
+                onChange={(e) => setStudentId(e.target.value)}
+                placeholder="STU-1024"
+                required
+              />
             </div>
           </div>
 
           <div className="space-y-1.5">
             <Label htmlFor="reg-email">Email Address</Label>
-            <Input id="reg-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="alex.johnson@university.edu" required />
+            <Input
+              id="reg-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="alex.johnson@university.edu"
+              required
+            />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="reg-dept">Department</Label>
-              <Input id="reg-dept" value={department} onChange={(e) => setDepartment(e.target.value)} placeholder="Computer Science" required />
+              <Input
+                id="reg-dept"
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+                placeholder="Computer Science"
+                required
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="reg-sem">Semester</Label>
-              <Input id="reg-sem" value={semester} onChange={(e) => setSemester(e.target.value)} placeholder="Semester 6" required />
+              <Input
+                id="reg-sem"
+                value={semester}
+                onChange={(e) => setSemester(e.target.value)}
+                placeholder="Semester 6"
+                required
+              />
             </div>
           </div>
 
@@ -192,17 +288,29 @@ function RegisterPage() {
             </div>
           </div>
           <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-muted/60 p-3 text-[11px] sm:grid-cols-4">
-            <span className={reqs.minLength ? "font-medium text-success" : "text-muted-foreground"}>• 8+ characters</span>
-            <span className={reqs.hasLetter ? "font-medium text-success" : "text-muted-foreground"}>• 1 letter</span>
-            <span className={reqs.hasNumber ? "font-medium text-success" : "text-muted-foreground"}>• 1 number</span>
-            <span className={reqs.matches ? "font-medium text-success" : "text-muted-foreground"}>• Passwords match</span>
+            <span className={reqs.minLength ? "font-medium text-success" : "text-muted-foreground"}>
+              • 8+ characters
+            </span>
+            <span className={reqs.hasLetter ? "font-medium text-success" : "text-muted-foreground"}>
+              • 1 letter
+            </span>
+            <span className={reqs.hasNumber ? "font-medium text-success" : "text-muted-foreground"}>
+              • 1 number
+            </span>
+            <span className={reqs.matches ? "font-medium text-success" : "text-muted-foreground"}>
+              • Passwords match
+            </span>
           </div>
 
           <label className="flex cursor-pointer items-start gap-2.5 text-xs text-muted-foreground">
-            <Checkbox checked={terms} onCheckedChange={(v) => setTerms(Boolean(v))} className="mt-0.5" />
+            <Checkbox
+              checked={terms}
+              onCheckedChange={(v) => setTerms(Boolean(v))}
+              className="mt-0.5"
+            />
             <span>
-              I agree to the ProctoAI Terms and Conditions and understand that camera checks during exams are
-              consent-based and reviewed by your teacher.
+              I agree to the ProctoAI Terms and Conditions and understand that camera checks during
+              exams are consent-based and reviewed by your teacher.
             </span>
           </label>
 
@@ -211,7 +319,13 @@ function RegisterPage() {
               <p>{errorMsg}</p>
               {alreadyRegistered && (
                 <div className="flex flex-wrap gap-3 pt-0.5">
-                  <Link to="/login" search={{ role: "student" }} className="underline hover:opacity-80">Sign In</Link>
+                  <Link
+                    to="/login"
+                    search={{ role: "student" }}
+                    className="underline hover:opacity-80"
+                  >
+                    Sign In
+                  </Link>
                 </div>
               )}
             </div>
@@ -233,10 +347,15 @@ function RegisterPage() {
           </Button>
         </form>
 
-        <div className="mt-6 border-t border-border pt-4 text-center text-xs text-muted-foreground">
-          Already have an account?{" "}
-          <Link to="/login" className="font-semibold text-primary hover:underline">
-            Sign In
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4 text-xs text-muted-foreground">
+          <span>
+            Already have an account?{" "}
+            <Link to="/login" className="font-semibold text-primary hover:underline">
+              Sign In
+            </Link>
+          </span>
+          <Link to="/register-school" className="font-semibold text-primary hover:underline">
+            Register a New School →
           </Link>
         </div>
       </div>

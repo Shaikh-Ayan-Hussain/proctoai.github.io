@@ -3,18 +3,22 @@ import fs from "node:fs";
 import path from "node:path";
 import { count, eq } from "drizzle-orm";
 import type { DecodedIdToken } from "firebase-admin/auth";
+import { DEFAULT_LOCAL_SETTINGS_ROWS } from "../db/bootstrap.ts";
 import {
   db,
   ensureDbReady,
   getLocalDbDirectory,
   isExternalPostgresConfigured,
 } from "../db/index.ts";
-import { auditLogs, profiles, userRoles } from "../db/schema.ts";
+import { auditLogs, organizations, profiles, systemSettings, userRoles } from "../db/schema.ts";
 import { adminAuth } from "../lib/firebase-admin.ts";
 import type { UserRole } from "../lib/proctoai-domain.ts";
 
 export interface AuthenticatedProfile {
   id: string;
+  organization_id: string;
+  organization_name: string;
+  organization_code: string;
   email: string;
   full_name: string;
   user_code: string | null;
@@ -44,6 +48,55 @@ const OWNER_BOOTSTRAP_EMAIL = "ayanhussain2132006@gmail.com";
 
 declare global {
   var _proctoEphemeralSecret: string | undefined;
+}
+
+type DbOrTx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export function normalizeSchoolCode(raw: string): string {
+  return raw
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]/g, "")
+    .slice(0, 24);
+}
+
+export function generateSchoolJoinCode(schoolName: string): string {
+  const letters = schoolName
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 4);
+  const prefix = letters.length >= 2 ? letters : "SCH";
+  const num = crypto.randomInt(1000, 9999);
+  return `${prefix}-${num}`;
+}
+
+export async function seedOrganizationSettings(
+  executor: DbOrTx,
+  organizationId: string,
+  schoolName: string,
+  joinCode: string,
+): Promise<void> {
+  for (const [settingKey, rawValue] of DEFAULT_LOCAL_SETTINGS_ROWS) {
+    const settingValue =
+      settingKey === "institution"
+        ? {
+            name: schoolName,
+            code: joinCode,
+            timezone: "UTC",
+            contact: "",
+          }
+        : rawValue;
+    await executor
+      .insert(systemSettings)
+      .values({
+        organizationId,
+        settingKey,
+        settingValue,
+      })
+      .onConflictDoNothing({
+        target: [systemSettings.organizationId, systemSettings.settingKey],
+      });
+  }
 }
 
 function getSessionSecret(): string {
@@ -237,11 +290,27 @@ export async function getAdminCount(): Promise<number> {
   return Number(row?.total ?? 0);
 }
 
+export async function getSchoolCount(): Promise<number> {
+  await ensureDbReady();
+  const [row] = await db.select({ total: count() }).from(organizations);
+  return Number(row?.total ?? 0);
+}
+
 export async function loadProfileWithRoleById(
   userId: string,
 ): Promise<AuthenticatedProfile | null> {
-  const [profile] = await db.select().from(profiles).where(eq(profiles.id, userId)).limit(1);
-  if (!profile) return null;
+  const [row] = await db
+    .select({
+      profile: profiles,
+      orgName: organizations.name,
+      orgCode: organizations.joinCode,
+    })
+    .from(profiles)
+    .innerJoin(organizations, eq(organizations.id, profiles.organizationId))
+    .where(eq(profiles.id, userId))
+    .limit(1);
+  if (!row) return null;
+  const profile = row.profile;
   const [roleRow] = await db
     .select()
     .from(userRoles)
@@ -249,6 +318,9 @@ export async function loadProfileWithRoleById(
     .limit(1);
   return {
     id: profile.id,
+    organization_id: profile.organizationId,
+    organization_name: row.orgName,
+    organization_code: row.orgCode,
     email: profile.email,
     full_name: profile.fullName,
     user_code: profile.userCode,
@@ -263,6 +335,7 @@ export async function loadProfileWithRoleById(
 
 export async function getOrCreateGoogleProfile(
   decoded: DecodedIdToken,
+  options?: { schoolCode?: string | undefined },
 ): Promise<AuthenticatedProfile> {
   await ensureDbReady();
   const normalizedEmail = (decoded.email ?? "").trim().toLowerCase();
@@ -293,7 +366,72 @@ export async function getOrCreateGoogleProfile(
       }
     }
 
-    if (!profile) {
+    let org: { id: string; name: string; joinCode: string } | undefined;
+
+    if (profile) {
+      const [foundOrg] = await tx
+        .select({
+          id: organizations.id,
+          name: organizations.name,
+          joinCode: organizations.joinCode,
+        })
+        .from(organizations)
+        .where(eq(organizations.id, profile.organizationId))
+        .limit(1);
+      if (!foundOrg) {
+        throw new HttpError(404, "Your school workspace could not be found.");
+      }
+      org = foundOrg;
+    } else {
+      const requestedCode = options?.schoolCode ? normalizeSchoolCode(options.schoolCode) : "";
+      if (requestedCode) {
+        const [matchedOrg] = await tx
+          .select({
+            id: organizations.id,
+            name: organizations.name,
+            joinCode: organizations.joinCode,
+          })
+          .from(organizations)
+          .where(eq(organizations.joinCode, requestedCode))
+          .limit(1);
+        if (!matchedOrg) {
+          throw new HttpError(
+            404,
+            "No school was found with that School Code. Please check the code with your school administrator.",
+          );
+        }
+        org = matchedOrg;
+      } else {
+        const allOrgs = await tx
+          .select({
+            id: organizations.id,
+            name: organizations.name,
+            joinCode: organizations.joinCode,
+          })
+          .from(organizations)
+          .limit(2);
+        if (allOrgs.length === 0) {
+          const [createdOrg] = await tx
+            .insert(organizations)
+            .values({ name: "Apex State University", joinCode: "ASU-1001" })
+            .returning({
+              id: organizations.id,
+              name: organizations.name,
+              joinCode: organizations.joinCode,
+            });
+          if (!createdOrg) throw new HttpError(500, "Could not create school workspace.");
+          await seedOrganizationSettings(tx, createdOrg.id, createdOrg.name, createdOrg.joinCode);
+          org = createdOrg;
+        } else if (allOrgs.length === 1 && allOrgs[0]) {
+          org = allOrgs[0];
+        } else {
+          throw new HttpError(
+            400,
+            "Please enter your School Code on the Student Registration page before continuing with Google, or register a new school.",
+          );
+        }
+      }
+
       const displayName =
         typeof decoded["name"] === "string" && decoded["name"].trim().length >= 2
           ? decoded["name"].trim()
@@ -302,6 +440,7 @@ export async function getOrCreateGoogleProfile(
       const [created] = await tx
         .insert(profiles)
         .values({
+          organizationId: org.id,
           firebaseUid: decoded.uid,
           email: normalizedEmail,
           fullName: displayName,
@@ -320,7 +459,9 @@ export async function getOrCreateGoogleProfile(
         .where(eq(userRoles.role, "admin"));
       const existingAdmins = Number(adminCountRow?.total ?? 0);
       const assignedRole: UserRole =
-        existingAdmins === 0 && normalizedEmail === OWNER_BOOTSTRAP_EMAIL ? "admin" : "student";
+        existingAdmins === 0 && normalizedEmail === OWNER_BOOTSTRAP_EMAIL && !requestedCode
+          ? "admin"
+          : "student";
 
       await tx.insert(userRoles).values({
         userId: profile.id,
@@ -328,6 +469,7 @@ export async function getOrCreateGoogleProfile(
       });
 
       await tx.insert(auditLogs).values({
+        organizationId: org.id,
         actorId: profile.id,
         action: "user.google_signup",
         targetType: "user",
@@ -351,6 +493,9 @@ export async function getOrCreateGoogleProfile(
 
     return {
       id: profile.id,
+      organization_id: org.id,
+      organization_name: org.name,
+      organization_code: org.joinCode,
       email: profile.email,
       full_name: profile.fullName,
       user_code: profile.userCode,
