@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { Pool } from "pg";
@@ -15,7 +16,16 @@ declare global {
   var _dbReadyPromise: Promise<void> | undefined;
 }
 
+function getExternalConnectionString(): string | null {
+  const url =
+    process.env["DATABASE_URL"]?.trim() ||
+    process.env["POSTGRES_URL"]?.trim() ||
+    process.env["POSTGRES_PRISMA_URL"]?.trim();
+  return url || null;
+}
+
 export function isExternalPostgresConfigured(): boolean {
+  if (getExternalConnectionString()) return true;
   return Boolean(
     process.env["SQL_HOST"]?.trim() &&
     process.env["SQL_USER"]?.trim() &&
@@ -33,20 +43,60 @@ export function getLocalDbDirectory(): string {
 
 function getPool(): Pool {
   if (!global._postgresPool) {
-    global._postgresPool = new Pool({
-      host: process.env["SQL_HOST"],
-      user: process.env["SQL_USER"],
-      password: process.env["SQL_PASSWORD"],
-      database: process.env["SQL_DB_NAME"],
-      max: 10,
-      connectionTimeoutMillis: 15000,
-    });
+    const connectionString = getExternalConnectionString();
+    if (connectionString) {
+      const isLocalhost =
+        connectionString.includes("localhost") || connectionString.includes("127.0.0.1");
+      global._postgresPool = new Pool({
+        connectionString,
+        max: 10,
+        connectionTimeoutMillis: 15000,
+        ...(isLocalhost ? {} : { ssl: { rejectUnauthorized: false } }),
+      });
+    } else {
+      global._postgresPool = new Pool({
+        host: process.env["SQL_HOST"],
+        user: process.env["SQL_USER"],
+        password: process.env["SQL_PASSWORD"],
+        database: process.env["SQL_DB_NAME"],
+        max: 10,
+        connectionTimeoutMillis: 15000,
+      });
+    }
 
     global._postgresPool.on("error", (err) => {
       console.error("Unexpected error on idle SQL pool client:", err);
     });
   }
   return global._postgresPool;
+}
+
+function findPgliteAssetDir(): string | null {
+  const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    path.resolve(process.cwd(), "pglite"),
+    path.resolve(moduleDir, "pglite"),
+    path.resolve(moduleDir, "../pglite"),
+    path.resolve(process.cwd(), "node_modules/@electric-sql/pglite/dist"),
+  ];
+  for (const dir of candidates) {
+    if (
+      fs.existsSync(path.join(dir, "pglite.wasm")) &&
+      fs.existsSync(path.join(dir, "initdb.wasm")) &&
+      fs.existsSync(path.join(dir, "pglite.data"))
+    ) {
+      return dir;
+    }
+  }
+  return null;
+}
+
+async function initExternalPostgresDb(): Promise<AppDatabase> {
+  if (global._appDb) return global._appDb;
+  const pool = getPool();
+  await pool.query(LOCAL_POSTGRES_DDL);
+  global._appDb = drizzle(pool, { schema });
+  return global._appDb;
 }
 
 async function initLocalPgliteDb(): Promise<AppDatabase> {
@@ -56,22 +106,15 @@ async function initLocalPgliteDb(): Promise<AppDatabase> {
   const dataDir = getLocalDbDirectory();
   fs.mkdirSync(dataDir, { recursive: true });
 
-  const distDir = path.resolve(process.cwd(), "node_modules/@electric-sql/pglite/dist");
-  const pgliteWasmPath = path.join(distDir, "pglite.wasm");
-  const initdbWasmPath = path.join(distDir, "initdb.wasm");
-  const fsBundlePath = path.join(distDir, "pglite.data");
+  const distDir = findPgliteAssetDir();
 
   let client: InstanceType<typeof PGlite>;
-  if (
-    fs.existsSync(pgliteWasmPath) &&
-    fs.existsSync(initdbWasmPath) &&
-    fs.existsSync(fsBundlePath)
-  ) {
+  if (distDir) {
     const [pgliteWasmModule, initdbWasmModule] = await Promise.all([
-      WebAssembly.compile(fs.readFileSync(pgliteWasmPath)),
-      WebAssembly.compile(fs.readFileSync(initdbWasmPath)),
+      WebAssembly.compile(fs.readFileSync(path.join(distDir, "pglite.wasm"))),
+      WebAssembly.compile(fs.readFileSync(path.join(distDir, "initdb.wasm"))),
     ]);
-    const fsBundle = new Blob([fs.readFileSync(fsBundlePath)]);
+    const fsBundle = new Blob([fs.readFileSync(path.join(distDir, "pglite.data"))]);
     client = new PGlite({
       dataDir,
       pgliteWasmModule,
@@ -96,14 +139,9 @@ export async function ensureDbReady(): Promise<AppDatabase> {
     return global._appDb;
   }
 
-  if (isExternalPostgresConfigured()) {
-    global._appDb = drizzle(getPool(), { schema });
-    global._dbReadyPromise = Promise.resolve();
-    return global._appDb;
-  }
-
   if (!global._dbReadyPromise) {
-    global._dbReadyPromise = initLocalPgliteDb()
+    const initFn = isExternalPostgresConfigured() ? initExternalPostgresDb : initLocalPgliteDb;
+    global._dbReadyPromise = initFn()
       .then(() => undefined)
       .catch((err) => {
         global._dbReadyPromise = undefined;
@@ -112,7 +150,7 @@ export async function ensureDbReady(): Promise<AppDatabase> {
   }
   await global._dbReadyPromise;
   if (!global._appDb) {
-    throw new Error("Local PostgreSQL database failed to initialize.");
+    throw new Error("PostgreSQL database failed to initialize.");
   }
   return global._appDb;
 }

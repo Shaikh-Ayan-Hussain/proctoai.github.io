@@ -103,6 +103,14 @@ function getSessionSecret(): string {
   const envSecret = process.env["SESSION_SECRET"]?.trim();
   if (envSecret && envSecret.length >= 16) return envSecret;
 
+  const dbUrl =
+    process.env["DATABASE_URL"]?.trim() ||
+    process.env["POSTGRES_URL"]?.trim() ||
+    process.env["POSTGRES_PRISMA_URL"]?.trim();
+  if (dbUrl) {
+    return crypto.createHmac("sha256", dbUrl).update("proctoai-session-v1").digest("hex");
+  }
+
   const sqlPassword = process.env["SQL_PASSWORD"]?.trim();
   if (sqlPassword) {
     const sqlHost = process.env["SQL_HOST"]?.trim() ?? "";

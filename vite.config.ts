@@ -7,9 +7,45 @@
 // the build fails. Never add compression (compressPublicAssets, vite-plugin-compression):
 // hosting already compresses at the edge.
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
+import fs from "node:fs";
+import path from "node:path";
+import type { Plugin } from "vite";
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
+function copyPgliteAssetsForVercel(): Plugin {
+  const copyAssets = () => {
+    if (!process.env["VERCEL"]) return;
+    const funcDir = path.resolve(process.cwd(), ".vercel/output/functions/__server.func");
+    if (!fs.existsSync(funcDir)) return;
+    const srcDir = path.resolve(process.cwd(), "node_modules/@electric-sql/pglite/dist");
+    const destDir = path.join(funcDir, "pglite");
+    fs.mkdirSync(destDir, { recursive: true });
+    for (const file of ["pglite.wasm", "initdb.wasm", "pglite.data"]) {
+      const src = path.join(srcDir, file);
+      if (fs.existsSync(src)) {
+        fs.copyFileSync(src, path.join(destDir, file));
+      }
+    }
+  };
+
+  return {
+    name: "copy-pglite-assets-for-vercel",
+    apply: "build",
+    enforce: "post",
+    buildApp: {
+      order: "post",
+      handler() {
+        copyAssets();
+      },
+    },
+    closeBundle() {
+      copyAssets();
+    },
+  };
+}
+
 export default defineConfig({
+  plugins: [copyPgliteAssetsForVercel()],
   vite: {
     server: {
       host: "0.0.0.0",
