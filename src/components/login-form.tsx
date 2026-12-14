@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -11,7 +11,6 @@ import {
   Lock,
   Mail,
   ShieldCheck,
-  User,
   UserCog,
 } from "lucide-react";
 import { ProctoLogo } from "@/components/proctoai-brand";
@@ -22,7 +21,6 @@ import { Label } from "@/components/ui/label";
 import { ApiClientError, apiClient } from "@/lib/api-client";
 import { normalizeEmail } from "@/lib/auth-email-helpers";
 import { formatFriendlyError } from "@/lib/friendly-errors";
-import { validatePasswordPolicy } from "@/lib/proctoai-domain";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -57,30 +55,6 @@ export function LoginForm({
   const [submitting, setSubmitting] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(mismatchNotice ?? null);
-
-  // First-time Admin setup state (only shown if zero admins exist)
-  const [hasAdmin, setHasAdmin] = useState<boolean>(true);
-  const [adminSchoolName, setAdminSchoolName] = useState("Apex State University");
-  const [adminFullName, setAdminFullName] = useState("");
-  const [adminEmail, setAdminEmail] = useState("");
-  const [adminPassword, setAdminPassword] = useState("");
-  const [adminConfirm, setAdminConfirm] = useState("");
-  const [bootstrapping, setBootstrapping] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    apiClient
-      .getBootstrapStatus()
-      .then((res) => {
-        if (active) setHasAdmin(res.hasAdmin);
-      })
-      .catch(() => {
-        // Leave default true if offline
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   function switchLoginRole(nextRole: "student" | "teacher" | "admin") {
     setErrorMsg(null);
@@ -167,43 +141,12 @@ export function LoginForm({
     }
   }
 
-  async function handleBootstrapAdmin(e: FormEvent) {
-    e.preventDefault();
-    setErrorMsg(null);
-    const check = validatePasswordPolicy(adminPassword);
-    if (!check.valid) {
-      setErrorMsg(check.reason ?? "Password does not meet requirements.");
-      return;
-    }
-    if (adminPassword !== adminConfirm) {
-      setErrorMsg("Passwords do not match.");
-      return;
-    }
-    setBootstrapping(true);
-    try {
-      await apiClient.bootstrapAdmin({
-        schoolName: adminSchoolName.trim() || "Apex State University",
-        fullName: adminFullName.trim(),
-        email: normalizeEmail(adminEmail),
-        password: adminPassword,
-      });
-      toast.success("School workspace and administrator account created!");
-      navigate({ to: "/admin" });
-    } catch (err) {
-      setErrorMsg(formatFriendlyError(err, "Could not create first admin account."));
-    } finally {
-      setBootstrapping(false);
-    }
-  }
-
   const activeRoleMeta = ROLES.find((r) => r.id === selectedRole) ?? {
     id: "student",
     label: "Student",
     icon: GraduationCap,
     hint: "student@university.edu",
   };
-
-  const showFirstTimeAdminSetup = selectedRole === "admin" && !hasAdmin;
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-4 sm:p-6">
@@ -227,14 +170,10 @@ export function LoginForm({
                 {activeRoleMeta.label} Login
               </div>
               <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-                {showFirstTimeAdminSetup
-                  ? "First-Time Admin Setup"
-                  : `${activeRoleMeta.label} Sign In`}
+                {activeRoleMeta.label} Sign In
               </h1>
               <p className="mt-1.5 text-sm text-muted-foreground">
-                {showFirstTimeAdminSetup
-                  ? "No administrator account exists yet. Create the first admin account below to manage teachers, students, and courses."
-                  : `Choose your role below and sign in with your ${activeRoleMeta.label.toLowerCase()} email and password.`}
+                {`Choose your role below and sign in with your ${activeRoleMeta.label.toLowerCase()} email and password.`}
               </p>
             </div>
 
@@ -260,202 +199,116 @@ export function LoginForm({
               ))}
             </div>
 
-            {showFirstTimeAdminSetup ? (
-              <form onSubmit={handleBootstrapAdmin} className="mt-6 space-y-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="admin-setup-school">School / University Name</Label>
+            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+              {verified && (
+                <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success-soft px-3 py-2 text-xs font-medium text-foreground">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
+                  <span>Account ready! Please sign in with your email and password below.</span>
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <Label htmlFor="login-email">Email Address</Label>
+                <div className="relative">
+                  <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
-                    id="admin-setup-school"
-                    value={adminSchoolName}
-                    onChange={(e) => setAdminSchoolName(e.target.value)}
-                    placeholder="Apex State University"
+                    id="login-email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder={activeRoleMeta.hint}
+                    className="pl-9"
                     required
                   />
                 </div>
+              </div>
 
-                <div className="space-y-1.5">
-                  <Label htmlFor="admin-setup-name">Admin Full Name</Label>
-                  <div className="relative">
-                    <User className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      id="admin-setup-name"
-                      value={adminFullName}
-                      onChange={(e) => setAdminFullName(e.target.value)}
-                      placeholder="Director Alex Morgan"
-                      className="pl-9"
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="admin-setup-email">Admin Email Address</Label>
-                  <div className="relative">
-                    <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      id="admin-setup-email"
-                      type="email"
-                      value={adminEmail}
-                      onChange={(e) => setAdminEmail(e.target.value)}
-                      placeholder="admin@university.edu"
-                      className="pl-9"
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="admin-setup-pass">Password</Label>
-                    <Input
-                      id="admin-setup-pass"
-                      type="password"
-                      value={adminPassword}
-                      onChange={(e) => setAdminPassword(e.target.value)}
-                      placeholder="8+ chars, letter & digit"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="admin-setup-confirm">Confirm Password</Label>
-                    <Input
-                      id="admin-setup-confirm"
-                      type="password"
-                      value={adminConfirm}
-                      onChange={(e) => setAdminConfirm(e.target.value)}
-                      placeholder="Re-enter password"
-                      required
-                    />
-                  </div>
-                </div>
-
-                {errorMsg && (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-danger-soft px-3 py-2.5 text-xs font-medium text-destructive"
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="login-password">Password</Label>
+                  <Link
+                    to="/forgot-password"
+                    className="text-xs font-medium text-primary hover:underline"
                   >
+                    Forgot Password?
+                  </Link>
+                </div>
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="login-password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="pr-10 pl-9"
+                    required
+                  />
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                  <Checkbox checked={remember} onCheckedChange={(v) => setRemember(Boolean(v))} />
+                  Remember Me
+                </label>
+                <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[11px] font-medium text-brand-soft-foreground">
+                  {activeRoleMeta.label} Account Only
+                </span>
+              </div>
+
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="space-y-2 rounded-lg border border-destructive/30 bg-danger-soft px-3 py-2.5 text-xs font-medium text-destructive"
+                >
+                  <div className="flex items-start gap-2">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                     <p>{errorMsg}</p>
                   </div>
-                )}
-
-                <Button type="submit" className="w-full" size="lg" disabled={bootstrapping}>
-                  {bootstrapping ? "Creating Admin..." : "Create First Admin Account"}
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </Button>
-              </form>
-            ) : (
-              <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-                {verified && (
-                  <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success-soft px-3 py-2 text-xs font-medium text-foreground">
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
-                    <span>Account ready! Please sign in with your email and password below.</span>
-                  </div>
-                )}
-                <div className="space-y-1.5">
-                  <Label htmlFor="login-email">Email Address</Label>
-                  <div className="relative">
-                    <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      id="login-email"
-                      type="email"
-                      autoComplete="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder={activeRoleMeta.hint}
-                      className="pl-9"
-                      required
-                    />
-                  </div>
                 </div>
+              )}
 
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <Label htmlFor="login-password">Password</Label>
-                    <Link
-                      to="/forgot-password"
-                      className="text-xs font-medium text-primary hover:underline"
-                    >
-                      Forgot Password?
-                    </Link>
-                  </div>
-                  <div className="relative">
-                    <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      id="login-password"
-                      type={showPassword ? "text" : "password"}
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Enter your password"
-                      className="pr-10 pl-9"
-                      required
-                    />
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                      aria-label={showPassword ? "Hide password" : "Show password"}
-                    >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </Button>
-                  </div>
+              <Button
+                type="submit"
+                className="w-full"
+                size="lg"
+                disabled={submitting || googleBusy}
+              >
+                {submitting ? "Signing in..." : `Sign In as ${activeRoleMeta.label}`}
+                <ArrowRight className="ml-2 h-4 w-4" />
+              </Button>
+
+              <div className="relative py-1">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t border-border" />
                 </div>
-
-                <div className="flex items-center justify-between">
-                  <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-                    <Checkbox checked={remember} onCheckedChange={(v) => setRemember(Boolean(v))} />
-                    Remember Me
-                  </label>
-                  <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[11px] font-medium text-brand-soft-foreground">
-                    {activeRoleMeta.label} Account Only
-                  </span>
+                <div className="relative flex justify-center text-[11px] uppercase">
+                  <span className="bg-card px-2 text-muted-foreground">Or</span>
                 </div>
+              </div>
 
-                {errorMsg && (
-                  <div
-                    role="alert"
-                    className="space-y-2 rounded-lg border border-destructive/30 bg-danger-soft px-3 py-2.5 text-xs font-medium text-destructive"
-                  >
-                    <div className="flex items-start gap-2">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                      <p>{errorMsg}</p>
-                    </div>
-                  </div>
-                )}
-
-                <Button
-                  type="submit"
-                  className="w-full"
-                  size="lg"
-                  disabled={submitting || googleBusy}
-                >
-                  {submitting ? "Signing in..." : `Sign In as ${activeRoleMeta.label}`}
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </Button>
-
-                <div className="relative py-1">
-                  <div className="absolute inset-0 flex items-center">
-                    <span className="w-full border-t border-border" />
-                  </div>
-                  <div className="relative flex justify-center text-[11px] uppercase">
-                    <span className="bg-card px-2 text-muted-foreground">Or</span>
-                  </div>
-                </div>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full"
-                  disabled={submitting || googleBusy}
-                  onClick={handleGoogleLogin}
-                >
-                  {googleBusy ? "Connecting Google..." : "Continue with Google"}
-                </Button>
-              </form>
-            )}
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                disabled={submitting || googleBusy}
+                onClick={handleGoogleLogin}
+              >
+                {googleBusy ? "Connecting Google..." : "Continue with Google"}
+              </Button>
+            </form>
           </div>
 
           <div className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5 text-xs">
