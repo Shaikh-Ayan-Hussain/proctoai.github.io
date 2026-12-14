@@ -24,6 +24,8 @@ export function StaffExamManager() {
   const profile = useAuthProfile();
   const queryClient = useQueryClient();
   const { data } = useQuery(staffWorkspaceQuery(profile.id, profile.role === "admin"));
+  const createPath = profile.role === "admin" ? "/admin/create-exam" : "/teacher/create-exam";
+  const editPath = profile.role === "admin" ? "/admin/edit-exam" : "/teacher/edit-exam";
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
@@ -81,7 +83,7 @@ export function StaffExamManager() {
           </p>
         </div>
         <Button asChild>
-          <Link to="/teacher/create-exam">
+          <Link to={createPath}>
             <FilePlus2 className="mr-1.5 h-4 w-4" />
             Create Exam
           </Link>
@@ -161,11 +163,7 @@ export function StaffExamManager() {
                           </Button>
                         ) : (
                           <Button size="icon" variant="ghost" asChild>
-                            <Link
-                              to="/teacher/edit-exam"
-                              search={{ id: ex.id }}
-                              aria-label="Edit exam"
-                            >
+                            <Link to={editPath} search={{ id: ex.id }} aria-label="Edit exam">
                               <Pencil className="h-4 w-4" />
                             </Link>
                           </Button>

@@ -129,6 +129,31 @@ export function formatFriendlyError(
     return "Please enter a valid email address.";
   }
 
+  // Firebase Google Sign-In / Password Reset errors
+  if (code === "auth/popup-closed-by-user" || lower.includes("auth/popup-closed-by-user")) {
+    return "Google sign-in popup was closed before completing sign-in.";
+  }
+  if (code === "auth/cancelled-popup-request" || lower.includes("auth/cancelled-popup-request")) {
+    return "A sign-in popup is already open. Please finish signing in there.";
+  }
+  if (code === "auth/popup-blocked" || lower.includes("auth/popup-blocked")) {
+    return "Your browser blocked the Google sign-in popup. Please allow popups for this site and try again.";
+  }
+  if (code === "auth/unauthorized-domain" || lower.includes("auth/unauthorized-domain")) {
+    return "This domain is not yet added to Firebase Authorized Domains for Google Sign-In. Sign in with email and password, or add this domain in Firebase Authentication settings.";
+  }
+  if (code === "auth/network-request-failed" || lower.includes("auth/network-request-failed")) {
+    return "Network error while contacting Google Sign-In. Please check your connection and try again.";
+  }
+  if (
+    code === "auth/expired-action-code" ||
+    code === "auth/invalid-action-code" ||
+    lower.includes("auth/expired-action-code") ||
+    lower.includes("auth/invalid-action-code")
+  ) {
+    return "This recovery link has expired or is no longer valid. Please request a new one.";
+  }
+
   // Custom app RPC prefixed messages (e.g. "ALREADY_ATTEMPTED: ...")
   const rpcPrefixMatch = raw.match(/^[A-Z0-9_]+:\s*(.+)$/);
   if (rpcPrefixMatch?.[1]) {

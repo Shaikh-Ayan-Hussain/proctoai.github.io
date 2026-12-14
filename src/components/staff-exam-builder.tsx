@@ -52,7 +52,7 @@ export function StaffExamBuilder({ examId = "" }: { examId?: string }) {
   const [selectedQIds, setSelectedQIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
-  const destination = "/teacher/exams";
+  const destination = profile.role === "admin" ? "/admin/exams" : "/teacher/exams";
 
   useEffect(() => {
     if (!examId || !data) return;

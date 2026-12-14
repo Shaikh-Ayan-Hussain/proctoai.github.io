@@ -34,7 +34,7 @@ function copyPgliteAssetsForVercel(): Plugin {
     enforce: "post",
     buildApp: {
       order: "post",
-      handler() {
+      async handler() {
         copyAssets();
       },
     },
