@@ -1,6 +1,6 @@
 import { sql, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "../db/index.ts";
+import { db, ensureDbReady, isExternalPostgresConfigured } from "../db/index.ts";
 import { attempts, profiles, userRoles } from "../db/schema.ts";
 import { adminAuth } from "../lib/firebase-admin.ts";
 import { validatePasswordPolicy } from "../lib/proctoai-domain.ts";
@@ -91,6 +91,8 @@ export async function handleApiRequest(request: Request): Promise<Response> {
   const method = request.method.toUpperCase();
 
   try {
+    await ensureDbReady();
+
     // 1. Health & Public Config
     if (method === "GET" && path === "/api/health") {
       const started = Date.now();
@@ -101,6 +103,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       return json({
         status: "ok",
         db: "connected",
+        db_mode: isExternalPostgresConfigured() ? "cloud-sql" : "local-embedded",
         model_version: "behavioral-baseline",
         active_mode: "rule-based",
         artifacts_loaded: false,

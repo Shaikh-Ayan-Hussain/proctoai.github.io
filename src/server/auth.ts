@@ -1,7 +1,14 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { count, eq } from "drizzle-orm";
 import type { DecodedIdToken } from "firebase-admin/auth";
-import { db } from "../db/index.ts";
+import {
+  db,
+  ensureDbReady,
+  getLocalDbDirectory,
+  isExternalPostgresConfigured,
+} from "../db/index.ts";
 import { auditLogs, profiles, userRoles } from "../db/schema.ts";
 import { adminAuth } from "../lib/firebase-admin.ts";
 import type { UserRole } from "../lib/proctoai-domain.ts";
@@ -53,9 +60,33 @@ function getSessionSecret(): string {
       .digest("hex");
   }
 
-  if (!globalThis._proctoEphemeralSecret) {
-    globalThis._proctoEphemeralSecret = crypto.randomBytes(32).toString("hex");
+  if (globalThis._proctoEphemeralSecret) {
+    return globalThis._proctoEphemeralSecret;
   }
+
+  const isTest = Boolean(process.env["VITEST"] || process.env["NODE_ENV"] === "test");
+  if (!isTest && !isExternalPostgresConfigured()) {
+    try {
+      const localDir = getLocalDbDirectory();
+      const secretFile = path.join(localDir, ".session-secret");
+      if (fs.existsSync(secretFile)) {
+        const stored = fs.readFileSync(secretFile, "utf8").trim();
+        if (stored.length >= 32) {
+          globalThis._proctoEphemeralSecret = stored;
+          return stored;
+        }
+      }
+      fs.mkdirSync(localDir, { recursive: true });
+      const generated = crypto.randomBytes(32).toString("hex");
+      fs.writeFileSync(secretFile, generated, { mode: 0o600 });
+      globalThis._proctoEphemeralSecret = generated;
+      return generated;
+    } catch {
+      // Fall back to in-memory ephemeral secret if filesystem is read-only
+    }
+  }
+
+  globalThis._proctoEphemeralSecret = crypto.randomBytes(32).toString("hex");
   return globalThis._proctoEphemeralSecret;
 }
 
@@ -198,6 +229,7 @@ export function extractBearerOrCookieToken(request: Request): string | null {
 }
 
 export async function getAdminCount(): Promise<number> {
+  await ensureDbReady();
   const [row] = await db
     .select({ total: count() })
     .from(userRoles)
@@ -232,6 +264,7 @@ export async function loadProfileWithRoleById(
 export async function getOrCreateGoogleProfile(
   decoded: DecodedIdToken,
 ): Promise<AuthenticatedProfile> {
+  await ensureDbReady();
   const normalizedEmail = (decoded.email ?? "").trim().toLowerCase();
   if (!normalizedEmail) {
     throw new HttpError(400, "Your Google account does not include a valid email address.");
@@ -332,6 +365,7 @@ export async function getOrCreateGoogleProfile(
 }
 
 export async function resolveRequestUser(request: Request): Promise<AuthenticatedProfile | null> {
+  await ensureDbReady();
   const token = extractBearerOrCookieToken(request);
   if (!token) return null;
 

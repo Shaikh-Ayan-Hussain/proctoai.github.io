@@ -58,10 +58,24 @@ export const DEFAULT_SETTINGS_MAP: Record<string, unknown> = {
 
 export function mapPgError(err: unknown, fallback: string): HttpError {
   if (err instanceof HttpError) return err;
-  const obj = err as { code?: unknown; constraint?: unknown; message?: unknown } | null;
-  const code = typeof obj?.code === "string" ? obj.code : "";
-  const constraint = typeof obj?.constraint === "string" ? obj.constraint.toLowerCase() : "";
-  const message = typeof obj?.message === "string" ? obj.message.toLowerCase() : "";
+  const obj = err as {
+    code?: unknown;
+    constraint?: unknown;
+    message?: unknown;
+    cause?: { code?: unknown; constraint?: unknown; message?: unknown } | null;
+  } | null;
+  const cause = obj?.cause ?? null;
+  const code =
+    typeof obj?.code === "string" ? obj.code : typeof cause?.code === "string" ? cause.code : "";
+  const constraint = (
+    typeof obj?.constraint === "string"
+      ? obj.constraint
+      : typeof cause?.constraint === "string"
+        ? cause.constraint
+        : ""
+  ).toLowerCase();
+  const message =
+    `${typeof obj?.message === "string" ? obj.message : ""} ${typeof cause?.message === "string" ? cause.message : ""}`.toLowerCase();
 
   if (
     code === "23505" ||
