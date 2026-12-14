@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { getDisplayAttemptStatus } from "@/lib/proctoai-domain";
 import { staffWorkspaceQuery } from "@/lib/teacher-queries";
@@ -65,14 +65,12 @@ function TeacherStudentsPage() {
     }
     setEnrolling(true);
     try {
-      const { error: enrollErr } = await supabase.from("enrollments").insert({ course_id: cid, student_id: enrollStudent });
-      if (enrollErr) {
-        toast.error(formatFriendlyError(enrollErr, "Could not add this student to the course."));
-        return;
-      }
+      await apiClient.post("/api/staff/enrollments", { course_id: cid, student_id: enrollStudent });
       toast.success("Student added to course.");
       setEnrollStudent("");
-      queryClient.invalidateQueries({ queryKey: ["staff"] });
+      await queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not add this student to the course."));
     } finally {
       setEnrolling(false);
     }
@@ -83,19 +81,18 @@ function TeacherStudentsPage() {
       toast.error("Please pick an exam and write a short reason for the retake.");
       return;
     }
-    const { error: retakeErr } = await supabase.rpc("grant_retake", {
-      _exam: retakeExam,
-      _student: retakeTarget.studentId,
-      _reason: retakeReason.trim(),
-    });
-    if (retakeErr) {
-      toast.error(formatFriendlyError(retakeErr, "Could not allow retake."));
-      return;
+    try {
+      await apiClient.post(`/api/staff/exams/${retakeExam}/retake-grant`, {
+        studentId: retakeTarget.studentId,
+        reason: retakeReason.trim(),
+      });
+      toast.success("Retake allowed for this student.");
+      setRetakeTarget(null);
+      setRetakeReason("");
+      await queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not allow retake."));
     }
-    toast.success("Retake allowed for this student.");
-    setRetakeTarget(null);
-    setRetakeReason("");
-    queryClient.invalidateQueries({ queryKey: ["staff"] });
   }
 
   const courseMap = new Map(courses.map((c) => [c.id, c]));

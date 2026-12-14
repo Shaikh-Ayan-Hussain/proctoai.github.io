@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { getDisplayAttemptStatus } from "@/lib/proctoai-domain";
 import { staffWorkspaceQuery } from "@/lib/teacher-queries";
@@ -47,52 +47,47 @@ function TeacherResultsPage() {
   const [appealNotes, setAppealNotes] = useState("");
 
   async function openManualGrading(attemptId: string) {
-    const { data: ans, error } = await supabase
-      .from("answers")
-      .select("question_id, answer_text, awarded_marks, questions(question_text, question_type, marks)")
-      .eq("attempt_id", attemptId);
-    if (error) {
-      toast.error(formatFriendlyError(error, "Could not load student answers."));
-      return;
+    try {
+      const rows = await apiClient.get<
+        Array<{ question_id: string; question_text: string; max_marks: number; answer_text: string; awarded_marks: number }>
+      >(`/api/staff/attempts/${attemptId}/grading`);
+      setShortRows(
+        rows.map((r) => ({
+          question_id: r.question_id,
+          question_text: r.question_text,
+          answer_text: r.answer_text || "(No answer written)",
+          max_marks: Number(r.max_marks),
+          score: Number(r.awarded_marks ?? 0),
+        })),
+      );
+      setManualAttemptId(attemptId);
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not load student answers."));
     }
-    const shorts = (ans ?? [])
-      .filter((row) => (row.questions as unknown as { question_type?: string } | null)?.question_type === "short")
-      .map((row) => {
-        const q = row.questions as unknown as { question_text: string; marks: number };
-        return {
-          question_id: row.question_id,
-          question_text: q.question_text,
-          answer_text: row.answer_text ?? "(No answer written)",
-          max_marks: Number(q.marks),
-          score: Number(row.awarded_marks ?? 0),
-        };
-      });
-    setShortRows(shorts);
-    setManualAttemptId(attemptId);
   }
 
   async function saveManualGrades() {
     if (!manualAttemptId) return;
     const marksObj: Record<string, number> = {};
     for (const r of shortRows) marksObj[r.question_id] = r.score;
-    const { error } = await supabase.rpc("grade_short_answers", { _attempt: manualAttemptId, _marks: marksObj });
-    if (error) {
-      toast.error(formatFriendlyError(error, "Could not save grades."));
-      return;
+    try {
+      await apiClient.post(`/api/staff/attempts/${manualAttemptId}/grade`, { marks: marksObj });
+      toast.success("Answers graded and saved.");
+      setManualAttemptId(null);
+      await queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not save grades."));
     }
-    toast.success("Answers graded and saved.");
-    setManualAttemptId(null);
-    queryClient.invalidateQueries({ queryKey: ["staff"] });
   }
 
   async function publishAttempt(attemptId: string) {
-    const { error } = await supabase.rpc("publish_attempt_result", { _attempt: attemptId });
-    if (error) {
-      toast.error(formatFriendlyError(error, "Could not publish this result."));
-      return;
+    try {
+      await apiClient.post(`/api/staff/attempts/${attemptId}/publish`);
+      toast.success("Result shared with student.");
+      await queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not publish this result."));
     }
-    toast.success("Result shared with student.");
-    queryClient.invalidateQueries({ queryKey: ["staff"] });
   }
 
   async function respondAppeal(status: "upheld" | "overturned") {
@@ -101,19 +96,18 @@ function TeacherResultsPage() {
       toast.error("Please enter a short note explaining your decision.");
       return;
     }
-    const { error } = await supabase.rpc("respond_appeal", {
-      _appeal: appealModal.id,
-      _status: status,
-      _notes: appealNotes.trim(),
-    });
-    if (error) {
-      toast.error(formatFriendlyError(error, "Could not save appeal response."));
-      return;
+    try {
+      await apiClient.post(`/api/staff/appeals/${appealModal.id}/respond`, {
+        status,
+        notes: appealNotes.trim(),
+      });
+      toast.success(status === "overturned" ? "Flag removed and appeal approved." : "Flag kept and appeal closed.");
+      setAppealModal(null);
+      setAppealNotes("");
+      await queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not save appeal response."));
     }
-    toast.success(status === "overturned" ? "Flag removed and appeal approved." : "Flag kept and appeal closed.");
-    setAppealModal(null);
-    setAppealNotes("");
-    queryClient.invalidateQueries({ queryKey: ["staff"] });
   }
 
   return (

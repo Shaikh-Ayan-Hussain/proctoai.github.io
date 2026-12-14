@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -10,8 +10,8 @@ import {
   GraduationCap,
   Lock,
   Mail,
-  RefreshCw,
   ShieldCheck,
+  User,
   UserCog,
 } from "lucide-react";
 import { ProctoLogo } from "@/components/proctoai-brand";
@@ -19,9 +19,10 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { supabase } from "@/integrations/supabase/client";
-import { formatAuthEmailError, isEmailNotConfirmedError, normalizeEmail } from "@/lib/auth-email-helpers";
-import { formatFriendlyError, hasSupabaseClientConfig } from "@/lib/friendly-errors";
+import { ApiClientError, apiClient } from "@/lib/api-client";
+import { normalizeEmail } from "@/lib/auth-email-helpers";
+import { formatFriendlyError } from "@/lib/friendly-errors";
+import { validatePasswordPolicy } from "@/lib/proctoai-domain";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -54,9 +55,31 @@ export function LoginForm({
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [resending, setResending] = useState(false);
-  const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(mismatchNotice ?? null);
+
+  // First-time Admin setup state (only shown if zero admins exist)
+  const [hasAdmin, setHasAdmin] = useState<boolean>(true);
+  const [adminFullName, setAdminFullName] = useState("");
+  const [adminEmail, setAdminEmail] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [adminConfirm, setAdminConfirm] = useState("");
+  const [bootstrapping, setBootstrapping] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    apiClient
+      .getBootstrapStatus()
+      .then((res) => {
+        if (active) setHasAdmin(res.hasAdmin);
+      })
+      .catch(() => {
+        // Leave default true if offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function switchLoginRole(nextRole: "student" | "teacher" | "admin") {
     setErrorMsg(null);
@@ -68,112 +91,103 @@ export function LoginForm({
     }
   }
 
+  function redirectRoleMismatch(actualRole: "student" | "teacher" | "admin") {
+    setPassword("");
+    const actualLabel = roleDisplayName(actualRole);
+    const attemptedLabel = roleDisplayName(selectedRole);
+    const msg = `You are a ${actualLabel}. You cannot sign in on the ${attemptedLabel} Login page. Please sign in on the ${actualLabel} Login page below.`;
+    setErrorMsg(msg);
+    toast.error(msg);
+
+    if (actualRole === "teacher") {
+      setSelectedRole("teacher");
+      navigate({ to: "/teacher/login", search: { mismatch: msg } });
+    } else if (actualRole === "admin") {
+      setSelectedRole("admin");
+      navigate({ to: "/admin/login", search: { mismatch: msg } });
+    } else {
+      setSelectedRole("student");
+      navigate({ to: "/login", search: { role: "student", mismatch: msg } });
+    }
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
-    setUnconfirmedEmail(null);
     if (!email.trim() || !password) {
       setErrorMsg("Please enter both your email address and password.");
       return;
     }
-    if (!hasSupabaseClientConfig()) {
-      setErrorMsg("Database connection is not set up yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in your environment settings.");
-      return;
-    }
+
     setSubmitting(true);
     try {
-      const normalized = normalizeEmail(email);
-      const { error } = await supabase.auth.signInWithPassword({
-        email: normalized,
+      const user = await apiClient.login({
+        email: normalizeEmail(email),
         password,
+        expectedRole: selectedRole,
       });
-      if (error) {
-        if (isEmailNotConfirmedError(error.message)) {
-          setUnconfirmedEmail(normalized);
-          setErrorMsg("Your email address is not verified yet. Please verify your email before signing in.");
-        } else {
-          setErrorMsg(formatFriendlyError(error, "Incorrect email or password. Please try again."));
-        }
-        return;
-      }
-
-      const { data: actualRole, error: roleError } = await supabase.rpc("get_my_role");
-      if (roleError || !actualRole) {
-        await supabase.auth.signOut();
-        setErrorMsg("Your account does not have access yet. Please contact your admin.");
-        return;
-      }
-      const role = actualRole === "admin" || actualRole === "teacher" ? actualRole : "student";
-
-      const { data: userData } = await supabase.auth.getUser();
-      if (userData.user) {
-        const { data: prof } = await supabase
-          .from("profiles")
-          .select("status")
-          .eq("id", userData.user.id)
-          .maybeSingle();
-        if (prof?.status === "inactive") {
-          await supabase.auth.signOut();
-          setErrorMsg("Your account is deactivated. Please contact your admin.");
-          return;
-        }
-      }
-
-      // Block login if user tried to log in on the wrong role's login page
-      if (role !== selectedRole) {
-        await supabase.auth.signOut();
-        setPassword("");
-        const actualLabel = roleDisplayName(role);
-        const attemptedLabel = roleDisplayName(selectedRole);
-        const msg = `You are a ${actualLabel}. You cannot sign in on the ${attemptedLabel} Login page. Please sign in on the ${actualLabel} Login page below.`;
-        setErrorMsg(msg);
-        toast.error(msg);
-
-        if (role === "teacher") {
-          setSelectedRole("teacher");
-          navigate({ to: "/teacher/login", search: { mismatch: msg } });
-        } else if (role === "admin") {
-          setSelectedRole("admin");
-          navigate({ to: "/admin/login", search: { mismatch: msg } });
-        } else {
-          setSelectedRole("student");
-          navigate({ to: "/login", search: { role: "student", mismatch: msg } });
-        }
-        return;
-      }
 
       toast.success("Welcome back to ProctoAI!");
-
-      if (role === "admin") navigate({ to: "/admin" });
-      else if (role === "teacher") navigate({ to: "/teacher" });
+      if (user.role === "admin") navigate({ to: "/admin" });
+      else if (user.role === "teacher") navigate({ to: "/teacher" });
       else navigate({ to: "/student" });
-    } catch (error) {
-      setErrorMsg(formatFriendlyError(error, "Sign in failed. Please check your details and try again."));
+    } catch (err) {
+      if (err instanceof ApiClientError && err.code === "ROLE_MISMATCH" && err.actualRole) {
+        redirectRoleMismatch(err.actualRole);
+        return;
+      }
+      setErrorMsg(formatFriendlyError(err, "Incorrect email or password. Please try again."));
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function handleResendVerification() {
-    if (!unconfirmedEmail) return;
-    if (!hasSupabaseClientConfig()) {
-      setErrorMsg("Database connection is not set up yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in your environment settings.");
-      return;
-    }
-    setResending(true);
+  async function handleGoogleLogin() {
+    setErrorMsg(null);
+    setGoogleBusy(true);
     try {
-      const { error } = await supabase.auth.resend({
-        type: "signup",
-        email: unconfirmedEmail,
-        options: { emailRedirectTo: `${window.location.origin}/verify-email` },
-      });
-      if (error) {
-        setErrorMsg(formatAuthEmailError(error.message));
+      const user = await apiClient.loginWithGoogle(selectedRole);
+      toast.success("Welcome back to ProctoAI!");
+      if (user.role === "admin") navigate({ to: "/admin" });
+      else if (user.role === "teacher") navigate({ to: "/teacher" });
+      else navigate({ to: "/student" });
+    } catch (err) {
+      if (err instanceof ApiClientError && err.code === "ROLE_MISMATCH" && err.actualRole) {
+        redirectRoleMismatch(err.actualRole);
         return;
       }
-      toast.success("Verification email sent. Check your Inbox and Spam folder.");
+      const msg = formatFriendlyError(err, "Google sign-in could not be completed. Please try again.");
+      setErrorMsg(msg);
     } finally {
-      setResending(false);
+      setGoogleBusy(false);
+    }
+  }
+
+  async function handleBootstrapAdmin(e: FormEvent) {
+    e.preventDefault();
+    setErrorMsg(null);
+    const check = validatePasswordPolicy(adminPassword);
+    if (!check.valid) {
+      setErrorMsg(check.reason ?? "Password does not meet requirements.");
+      return;
+    }
+    if (adminPassword !== adminConfirm) {
+      setErrorMsg("Passwords do not match.");
+      return;
+    }
+    setBootstrapping(true);
+    try {
+      await apiClient.bootstrapAdmin({
+        fullName: adminFullName.trim(),
+        email: normalizeEmail(adminEmail),
+        password: adminPassword,
+      });
+      toast.success("Administrator account created!");
+      navigate({ to: "/admin" });
+    } catch (err) {
+      setErrorMsg(formatFriendlyError(err, "Could not create first admin account."));
+    } finally {
+      setBootstrapping(false);
     }
   }
 
@@ -184,6 +198,8 @@ export function LoginForm({
       icon: GraduationCap,
       hint: "student@university.edu",
     };
+
+  const showFirstTimeAdminSetup = selectedRole === "admin" && !hasAdmin;
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-4 sm:p-6">
@@ -207,10 +223,12 @@ export function LoginForm({
                 {activeRoleMeta.label} Login
               </div>
               <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-                {`${activeRoleMeta.label} Sign In`}
+                {showFirstTimeAdminSetup ? "First-Time Admin Setup" : `${activeRoleMeta.label} Sign In`}
               </h1>
               <p className="mt-1.5 text-sm text-muted-foreground">
-                Choose your role below and sign in with your {activeRoleMeta.label.toLowerCase()} email and password.
+                {showFirstTimeAdminSetup
+                  ? "No administrator account exists yet. Create the first admin account below to manage teachers, students, and courses."
+                  : `Choose your role below and sign in with your ${activeRoleMeta.label.toLowerCase()} email and password.`}
               </p>
             </div>
 
@@ -236,106 +254,183 @@ export function LoginForm({
               ))}
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-              {verified && (
-                <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success-soft px-3 py-2 text-xs font-medium text-foreground">
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
-                  <span>Email verified! Please sign in with your email and password below.</span>
+            {showFirstTimeAdminSetup ? (
+              <form onSubmit={handleBootstrapAdmin} className="mt-6 space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="admin-setup-name">Admin Full Name</Label>
+                  <div className="relative">
+                    <User className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      id="admin-setup-name"
+                      value={adminFullName}
+                      onChange={(e) => setAdminFullName(e.target.value)}
+                      placeholder="Director Alex Morgan"
+                      className="pl-9"
+                      required
+                    />
+                  </div>
                 </div>
-              )}
-              <div className="space-y-1.5">
-                <Label htmlFor="login-email">Email Address</Label>
-                <div className="relative">
-                  <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    id="login-email"
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder={activeRoleMeta.hint}
-                    className="pl-9"
-                    required
-                  />
-                </div>
-              </div>
 
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="login-password">Password</Label>
-                  <Link to="/forgot-password" className="text-xs font-medium text-primary hover:underline">
-                    Forgot Password?
-                  </Link>
+                <div className="space-y-1.5">
+                  <Label htmlFor="admin-setup-email">Admin Email Address</Label>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      id="admin-setup-email"
+                      type="email"
+                      value={adminEmail}
+                      onChange={(e) => setAdminEmail(e.target.value)}
+                      placeholder="admin@university.edu"
+                      className="pl-9"
+                      required
+                    />
+                  </div>
                 </div>
-                <div className="relative">
-                  <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    id="login-password"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter your password"
-                    className="pr-10 pl-9"
-                    required
-                  />
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    aria-label={showPassword ? "Hide password" : "Show password"}
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="admin-setup-pass">Password</Label>
+                    <Input
+                      id="admin-setup-pass"
+                      type="password"
+                      value={adminPassword}
+                      onChange={(e) => setAdminPassword(e.target.value)}
+                      placeholder="8+ chars, letter & digit"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="admin-setup-confirm">Confirm Password</Label>
+                    <Input
+                      id="admin-setup-confirm"
+                      type="password"
+                      value={adminConfirm}
+                      onChange={(e) => setAdminConfirm(e.target.value)}
+                      placeholder="Re-enter password"
+                      required
+                    />
+                  </div>
+                </div>
+
+                {errorMsg && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-danger-soft px-3 py-2.5 text-xs font-medium text-destructive"
                   >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </Button>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-                  <Checkbox checked={remember} onCheckedChange={(v) => setRemember(Boolean(v))} />
-                  Remember Me
-                </label>
-                <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[11px] font-medium text-brand-soft-foreground">
-                  {activeRoleMeta.label} Account Only
-                </span>
-              </div>
-
-              {errorMsg && (
-                <div
-                  role="alert"
-                  className="space-y-2 rounded-lg border border-destructive/30 bg-danger-soft px-3 py-2.5 text-xs font-medium text-destructive"
-                >
-                  <div className="flex items-start gap-2">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                     <p>{errorMsg}</p>
                   </div>
-                  {unconfirmedEmail && (
-                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={resending}
-                        onClick={handleResendVerification}
-                      >
-                        <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-                        {resending ? "Sending..." : "Resend Verification Email"}
-                      </Button>
-                      <Link to="/verify-email" search={{ email: unconfirmedEmail }} className="underline">
-                        Verification Help
-                      </Link>
-                    </div>
-                  )}
-                </div>
-              )}
+                )}
 
-              <Button type="submit" className="w-full" size="lg" disabled={submitting}>
-                {submitting ? "Signing in..." : `Sign In as ${activeRoleMeta.label}`}
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
-            </form>
+                <Button type="submit" className="w-full" size="lg" disabled={bootstrapping}>
+                  {bootstrapping ? "Creating Admin..." : "Create First Admin Account"}
+                  <ArrowRight className="ml-2 h-4 w-4" />
+                </Button>
+              </form>
+            ) : (
+              <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+                {verified && (
+                  <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success-soft px-3 py-2 text-xs font-medium text-foreground">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
+                    <span>Account ready! Please sign in with your email and password below.</span>
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <Label htmlFor="login-email">Email Address</Label>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      id="login-email"
+                      type="email"
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder={activeRoleMeta.hint}
+                      className="pl-9"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="login-password">Password</Label>
+                    <Link to="/forgot-password" className="text-xs font-medium text-primary hover:underline">
+                      Forgot Password?
+                    </Link>
+                  </div>
+                  <div className="relative">
+                    <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      id="login-password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter your password"
+                      className="pr-10 pl-9"
+                      required
+                    />
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                    <Checkbox checked={remember} onCheckedChange={(v) => setRemember(Boolean(v))} />
+                    Remember Me
+                  </label>
+                  <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[11px] font-medium text-brand-soft-foreground">
+                    {activeRoleMeta.label} Account Only
+                  </span>
+                </div>
+
+                {errorMsg && (
+                  <div
+                    role="alert"
+                    className="space-y-2 rounded-lg border border-destructive/30 bg-danger-soft px-3 py-2.5 text-xs font-medium text-destructive"
+                  >
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <p>{errorMsg}</p>
+                    </div>
+                  </div>
+                )}
+
+                <Button type="submit" className="w-full" size="lg" disabled={submitting || googleBusy}>
+                  {submitting ? "Signing in..." : `Sign In as ${activeRoleMeta.label}`}
+                  <ArrowRight className="ml-2 h-4 w-4" />
+                </Button>
+
+                <div className="relative py-1">
+                  <div className="absolute inset-0 flex items-center">
+                    <span className="w-full border-t border-border" />
+                  </div>
+                  <div className="relative flex justify-center text-[11px] uppercase">
+                    <span className="bg-card px-2 text-muted-foreground">Or</span>
+                  </div>
+                </div>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  disabled={submitting || googleBusy}
+                  onClick={handleGoogleLogin}
+                >
+                  {googleBusy ? "Connecting Google..." : "Continue with Google"}
+                </Button>
+              </form>
+            )}
           </div>
 
           <div className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5 text-xs">

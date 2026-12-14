@@ -1,58 +1,171 @@
 import { queryOptions } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
-import { formatFriendlyError } from "@/lib/friendly-errors";
+import { apiClient } from "@/lib/api-client";
+
+export interface StaffWorkspaceData {
+  courses: Array<{
+    id: string;
+    course_code: string;
+    course_name: string;
+    department: string | null;
+    teacher_id: string;
+    created_at: string;
+    teacher: { id: string; full_name: string; user_code: string | null; email: string } | null;
+  }>;
+  exams: Array<{
+    id: string;
+    course_id: string;
+    created_by: string;
+    title: string;
+    description: string | null;
+    instructions: string | null;
+    start_time: string;
+    end_time: string;
+    duration_minutes: number;
+    total_marks: number;
+    pass_percentage: number;
+    shuffle_questions: boolean;
+    shuffle_options: boolean;
+    status: string;
+    created_at: string;
+  }>;
+  questions: Array<{
+    id: string;
+    course_id: string;
+    question_type: string;
+    question_text: string;
+    topic: string | null;
+    difficulty: string;
+    marks: number;
+    created_by: string | null;
+    created_at: string;
+    question_options: Array<{
+      id: string;
+      question_id: string;
+      option_text: string;
+      is_correct: boolean;
+      sort_order: number;
+    }>;
+  }>;
+  attempts: Array<{
+    id: string;
+    exam_id: string;
+    student_id: string;
+    attempt_no: number;
+    status: string;
+    is_flagged: boolean;
+    started_at: string | null;
+    deadline_at: string | null;
+    submitted_at: string | null;
+    submit_reason: string | null;
+    risk_score: number;
+    risk_level: string;
+    ai_fallback: boolean;
+    legal_hold: boolean;
+    created_at: string;
+    student: {
+      id: string;
+      full_name: string;
+      email: string;
+      user_code: string | null;
+      department: string | null;
+      semester: string | null;
+    } | null;
+  }>;
+  events: Array<{
+    id: string;
+    attempt_id: string;
+    event_type: string;
+    source: string;
+    severity: string;
+    metadata: Record<string, unknown>;
+    event_time: string;
+    review_status: string;
+    reviewer_notes: string | null;
+    reviewed_by: string | null;
+    reviewed_at: string | null;
+  }>;
+  results: Array<{
+    id: string;
+    attempt_id: string;
+    obtained_marks: number;
+    total_marks: number;
+    percentage: number;
+    grade: string;
+    passed: boolean;
+    graded_at: string;
+    published_at: string | null;
+    published_by: string | null;
+  }>;
+  decisions: Array<{
+    id: string;
+    attempt_id: string;
+    reviewer_id: string;
+    decision: string;
+    notes: string | null;
+    decided_at: string;
+  }>;
+  appeals: Array<{
+    id: string;
+    decision_id: string;
+    attempt_id: string;
+    student_id: string;
+    reason: string;
+    status: string;
+    response_notes: string | null;
+    responded_by: string | null;
+    created_at: string;
+    responded_at: string | null;
+  }>;
+  enrollments: Array<{
+    id: string;
+    course_id: string;
+    student_id: string;
+    enrolled_at: string;
+    student: {
+      id: string;
+      full_name: string;
+      email: string;
+      user_code: string | null;
+      department: string | null;
+      semester: string | null;
+    } | null;
+  }>;
+  evidence: Array<{
+    id: string;
+    event_id: string;
+    attempt_id: string;
+    storage_path: string;
+    mime_type: string;
+    captured_at: string;
+    retention_until: string | null;
+    legal_hold: boolean;
+  }>;
+  aiPredictions: Array<{
+    id: string;
+    event_id: string;
+    model_type: string;
+    prediction_label: string;
+    confidence: number;
+    risk_score: number;
+    model_version: string;
+    created_at: string;
+  }>;
+  profiles: Array<{
+    id: string;
+    full_name: string;
+    email: string;
+    user_code: string | null;
+    department: string | null;
+    semester: string | null;
+    status: string;
+    created_at: string;
+  }>;
+  userRoles: Array<{ user_id: string; role: "student" | "teacher" | "admin" }>;
+}
 
 export function staffWorkspaceQuery(userId: string, isAdmin: boolean) {
   return queryOptions({
     queryKey: ["staff", "workspace", userId, isAdmin],
-    queryFn: async () => {
-      await supabase.rpc("sweep_overdue_attempts");
-      const coursesQ = isAdmin
-        ? supabase.from("courses").select("*, teacher:profiles!courses_teacher_id_fkey(id, full_name, user_code, email)").order("created_at", { ascending: false })
-        : supabase.from("courses").select("*, teacher:profiles!courses_teacher_id_fkey(id, full_name, user_code, email)").eq("teacher_id", userId).order("created_at", { ascending: false });
-
-      const [coursesRes, examsRes, questionsRes, attemptsRes, eventsRes, resultsRes, decisionsRes, appealsRes, enrollRes, evidenceRes, aiRes, profilesRes, userRolesRes] =
-        await Promise.all([
-          coursesQ,
-          supabase.from("exams").select("*").order("created_at", { ascending: false }),
-          supabase.from("questions").select("*, question_options(*)").order("created_at", { ascending: false }),
-          supabase.from("attempts").select("*, student:profiles!attempts_student_id_fkey(id, full_name, email, user_code, department, semester)").order("created_at", { ascending: false }),
-          supabase.from("proctoring_events").select("*").order("event_time", { ascending: false }).limit(300),
-          supabase.from("results").select("*"),
-          supabase.from("review_decisions").select("*"),
-          supabase.from("appeals").select("*").order("created_at", { ascending: false }),
-          supabase.from("enrollments").select("*, student:profiles!enrollments_student_id_fkey(id, full_name, email, user_code, department, semester)"),
-          supabase.from("evidence").select("*"),
-          supabase.from("ai_predictions").select("*"),
-          supabase.from("profiles").select("id, full_name, email, user_code, department, semester, status, created_at"),
-          supabase.from("user_roles").select("user_id, role"),
-        ]);
-
-      for (const res of [coursesRes, examsRes, questionsRes, attemptsRes, eventsRes, resultsRes, decisionsRes, appealsRes, enrollRes, evidenceRes, aiRes, profilesRes, userRolesRes]) {
-        if (res.error) throw new Error(formatFriendlyError(res.error, "Could not load workspace data."));
-      }
-      const courses = coursesRes.data ?? [];
-      const courseIds = new Set(courses.map((c) => c.id));
-      const exams = (examsRes.data ?? []).filter((e) => isAdmin || courseIds.has(e.course_id));
-      const examIds = new Set(exams.map((e) => e.id));
-      const attempts = (attemptsRes.data ?? []).filter((a) => isAdmin || examIds.has(a.exam_id));
-      const attemptIds = new Set(attempts.map((a) => a.id));
-
-      return {
-        courses,
-        exams,
-        questions: (questionsRes.data ?? []).filter((q) => isAdmin || courseIds.has(q.course_id)),
-        attempts,
-        events: (eventsRes.data ?? []).filter((ev) => isAdmin || attemptIds.has(ev.attempt_id)),
-        results: (resultsRes.data ?? []).filter((r) => isAdmin || attemptIds.has(r.attempt_id)),
-        decisions: (decisionsRes.data ?? []).filter((d) => isAdmin || attemptIds.has(d.attempt_id)),
-        appeals: (appealsRes.data ?? []).filter((ap) => isAdmin || attemptIds.has(ap.attempt_id)),
-        enrollments: (enrollRes.data ?? []).filter((en) => isAdmin || courseIds.has(en.course_id)),
-        evidence: (evidenceRes.data ?? []).filter((ev) => isAdmin || attemptIds.has(ev.attempt_id)),
-        aiPredictions: aiRes.data ?? [],
-        profiles: profilesRes.data ?? [],
-        userRoles: userRolesRes.data ?? [],
-      };
-    },
+    queryFn: async () => apiClient.get<StaffWorkspaceData>("/api/staff/workspace"),
   });
 }

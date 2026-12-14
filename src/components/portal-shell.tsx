@@ -4,7 +4,7 @@ import { Bell, ChevronLeft, ChevronRight, LogOut, Menu, Search, UserCircle2, X }
 import { ProctoLogo } from "@/components/proctoai-brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -51,7 +51,7 @@ export function PortalShell({
     .join("");
 
   async function handleLogout() {
-    await supabase.auth.signOut();
+    await apiClient.logout();
     toast.success("Signed out safely");
     navigate({ to: "/login" });
   }

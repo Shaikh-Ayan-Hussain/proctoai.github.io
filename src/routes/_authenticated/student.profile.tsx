@@ -3,7 +3,7 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { validatePasswordPolicy } from "@/lib/proctoai-domain";
 import { useAuthProfile } from "@/routes/_authenticated/route";
@@ -31,6 +31,7 @@ function StudentProfilePage() {
   const [semester, setSemester] = useState(profile.semester ?? "");
   const [saving, setSaving] = useState(false);
 
+  const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [updatingPw, setUpdatingPw] = useState(false);
@@ -39,16 +40,15 @@ function StudentProfilePage() {
     e.preventDefault();
     setSaving(true);
     try {
-      const { error } = await supabase
-        .from("profiles")
-        .update({ full_name: fullName.trim(), department: department.trim(), semester: semester.trim() })
-        .eq("id", profile.id);
-      if (error) {
-        toast.error(formatFriendlyError(error, "Could not update your profile."));
-        return;
-      }
+      await apiClient.post("/api/auth/profile", {
+        full_name: fullName.trim(),
+        department: department.trim() || null,
+        semester: semester.trim() || null,
+      });
       toast.success("Profile saved.");
-      router.invalidate();
+      await router.invalidate();
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not update your profile."));
     } finally {
       setSaving(false);
     }
@@ -67,14 +67,17 @@ function StudentProfilePage() {
     }
     setUpdatingPw(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password: newPassword });
-      if (error) {
-        toast.error(formatFriendlyError(error, "Could not update your password."));
-        return;
-      }
+      await apiClient.post("/api/auth/change-password", {
+        ...(profile.hasPassword ? { currentPassword } : {}),
+        newPassword,
+      });
+      setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
       toast.success("Password updated.");
+      await router.invalidate();
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not update your password."));
     } finally {
       setUpdatingPw(false);
     }
@@ -115,18 +118,38 @@ function StudentProfilePage() {
       </form>
 
       <form onSubmit={handlePasswordSave} className="procto-card space-y-4 p-6">
-        <h2 className="text-base font-semibold">Change Password</h2>
+        <h2 className="text-base font-semibold">{profile.hasPassword ? "Change Password" : "Set Account Password"}</h2>
+        {!profile.hasPassword && (
+          <p className="text-xs text-muted-foreground">
+            You signed in with Google. Set a password below if you would also like to sign in with email and password.
+          </p>
+        )}
+        {profile.hasPassword && (
+          <div className="space-y-1.5">
+            <Label htmlFor="student-current-password">Current Password</Label>
+            <Input
+              id="student-current-password"
+              type="password"
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              required
+            />
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>New Password</Label>
-            <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Min 8 chars, letter + number" required />
+            <Input type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Min 8 chars, letter + number" required />
           </div>
           <div className="space-y-1.5">
             <Label>Confirm Password</Label>
-            <Input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
+            <Input type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
           </div>
         </div>
-        <Button type="submit" variant="outline" disabled={updatingPw}>{updatingPw ? "Updating..." : "Update Password"}</Button>
+        <Button type="submit" variant="outline" disabled={updatingPw}>
+          {updatingPw ? "Updating..." : profile.hasPassword ? "Update Password" : "Set Password"}
+        </Button>
       </form>
     </div>
   );

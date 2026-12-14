@@ -10,10 +10,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AdminUserActions } from "@/components/admin-user-actions";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { StatusPill } from "@/components/proctoai-brand";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { validatePasswordPolicy, type UserRole } from "@/lib/proctoai-domain";
 import { adminCreateUser, adminUpdateUserRole } from "@/lib/proctoring.functions";
+import type { StaffWorkspaceData } from "@/lib/teacher-queries";
 import { toast } from "sonner";
 
 export function AdminAccountDirectory() {
@@ -39,18 +40,14 @@ export function AdminAccountDirectory() {
   const { data: users = [], isPending, error } = useQuery({
     queryKey: ["admin", "account-directory"],
     queryFn: async () => {
-      const [profiles, roles] = await Promise.all([
-        supabase.from("profiles").select("*").order("created_at", { ascending: false }),
-        supabase.from("user_roles").select("user_id,role"),
-      ]);
-      if (profiles.error || roles.error) {
-        throw new Error(formatFriendlyError(profiles.error ?? roles.error));
-      }
-      return profiles.data.map((p) => {
-        const held = roles.data.filter((r) => r.user_id === p.id).map((r) => r.role);
-        const userRole: UserRole = held.includes("admin") ? "admin" : held.includes("teacher") ? "teacher" : "student";
-        return { ...p, role: userRole };
-      });
+      const ws = await apiClient.get<StaffWorkspaceData>("/api/staff/workspace");
+      return [...ws.profiles]
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+        .map((p) => {
+          const held = ws.userRoles.filter((r) => r.user_id === p.id).map((r) => r.role);
+          const userRole: UserRole = held.includes("admin") ? "admin" : held.includes("teacher") ? "teacher" : "student";
+          return { ...p, role: userRole };
+        });
     },
   });
 

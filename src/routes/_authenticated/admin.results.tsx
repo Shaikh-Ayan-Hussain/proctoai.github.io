@@ -6,7 +6,7 @@ import { RiskBadge, StatusPill } from "@/components/proctoai-brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { getDisplayAttemptStatus } from "@/lib/proctoai-domain";
 import { staffWorkspaceQuery } from "@/lib/teacher-queries";
@@ -53,13 +53,13 @@ function AdminResultsPage() {
   });
 
   async function publishAttempt(attemptId: string) {
-    const { error } = await supabase.rpc("publish_attempt_result", { _attempt: attemptId });
-    if (error) {
-      toast.error(formatFriendlyError(error, "Could not publish this result."));
-      return;
+    try {
+      await apiClient.post(`/api/staff/attempts/${attemptId}/publish`);
+      toast.success("Result published.");
+      await queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not publish this result."));
     }
-    toast.success("Result published.");
-    queryClient.invalidateQueries({ queryKey: ["staff"] });
   }
 
   function exportCsv() {

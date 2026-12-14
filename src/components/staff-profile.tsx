@@ -3,7 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { validatePasswordPolicy } from "@/lib/proctoai-domain";
 import { useAuthProfile } from "@/routes/_authenticated/route";
@@ -24,11 +24,11 @@ export function StaffProfile() {
     e.preventDefault();
     setBusy(true);
     try {
-      const res = await supabase
-        .from("profiles")
-        .update({ full_name: name.trim(), department: department.trim(), phone: phone.trim() })
-        .eq("id", profile.id);
-      if (res.error) throw res.error;
+      await apiClient.post("/api/auth/profile", {
+        full_name: name.trim(),
+        department: department.trim() || null,
+        phone: phone.trim() || null,
+      });
       toast.success("Profile saved.");
       await router.invalidate();
     } catch (err) {
@@ -51,12 +51,15 @@ export function StaffProfile() {
     }
     setBusy(true);
     try {
-      const res = await supabase.auth.updateUser({ password, current_password: current });
-      if (res.error) throw res.error;
+      await apiClient.post("/api/auth/change-password", {
+        ...(profile.hasPassword ? { currentPassword: current } : {}),
+        newPassword: password,
+      });
       toast.success("Password updated.");
       setCurrent("");
       setPassword("");
       setConfirm("");
+      await router.invalidate();
     } catch (err) {
       toast.error(formatFriendlyError(err, "Could not change your password."));
     } finally {
@@ -95,18 +98,25 @@ export function StaffProfile() {
         </Button>
       </form>
       <form onSubmit={change} className="space-y-4 border-t border-border pt-6">
-        <h2 className="text-lg font-semibold">Change Password</h2>
-        <div className="space-y-1">
-          <Label htmlFor="staff-current">Current Password</Label>
-          <Input
-            id="staff-current"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={current}
-            onChange={(e) => setCurrent(e.target.value)}
-          />
-        </div>
+        <h2 className="text-lg font-semibold">{profile.hasPassword ? "Change Password" : "Set Account Password"}</h2>
+        {!profile.hasPassword && (
+          <p className="text-xs text-muted-foreground">
+            You signed in with Google. Set a password below if you would also like to sign in with email and password.
+          </p>
+        )}
+        {profile.hasPassword && (
+          <div className="space-y-1">
+            <Label htmlFor="staff-current">Current Password</Label>
+            <Input
+              id="staff-current"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={current}
+              onChange={(e) => setCurrent(e.target.value)}
+            />
+          </div>
+        )}
         <div className="space-y-1">
           <Label htmlFor="staff-password">New Password</Label>
           <Input
@@ -131,7 +141,7 @@ export function StaffProfile() {
           />
         </div>
         <Button type="submit" disabled={busy}>
-          Update Password
+          {profile.hasPassword ? "Update Password" : "Set Password"}
         </Button>
       </form>
     </div>

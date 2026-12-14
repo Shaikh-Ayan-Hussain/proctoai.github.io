@@ -134,20 +134,18 @@ export function formatFriendlyError(err: unknown, fallback = "Something went wro
     return "Could not connect to the server. Please check your internet connection and try again.";
   }
 
-  // Missing backend environment configuration
-  if (lower.includes("missing supabase environment variable")) {
-    return "Database connection is not set up yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to your environment settings.";
+  // Missing backend / database configuration
+  if (lower.includes("database is not configured") || lower.includes("sql_host")) {
+    return "Database connection is not ready yet. Please check your Cloud SQL configuration.";
   }
 
-  // Never leak raw Postgres / Supabase SQL internals
+  // Never leak raw Postgres SQL internals
   if (
     lower.includes("violates") ||
     lower.includes("constraint") ||
     lower.includes('relation "') ||
     lower.includes("syntax error") ||
-    lower.includes("pgrst") ||
-    lower.includes("jwt") ||
-    lower.includes("supabase_service_role_key")
+    lower.includes("jwt")
   ) {
     return fallback;
   }

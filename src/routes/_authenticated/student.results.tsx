@@ -8,7 +8,7 @@ import { StatusPill } from "@/components/proctoai-brand";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { canSubmitAppeal } from "@/lib/proctoai-domain";
 import { studentDashboardQuery } from "@/lib/student-queries";
@@ -51,18 +51,15 @@ function StudentResultsPage() {
     }
     setSubmitting(true);
     try {
-      const { error } = await supabase.rpc("submit_appeal", {
-        _attempt: appealTarget,
-        _reason: reason.trim(),
+      await apiClient.post(`/api/student/attempts/${appealTarget}/appeal`, {
+        reason: reason.trim(),
       });
-      if (error) {
-        toast.error(formatFriendlyError(error, "Could not submit your appeal."));
-        return;
-      }
       toast.success("Appeal sent to your teacher.");
       setAppealTarget(null);
       setReason("");
-      queryClient.invalidateQueries({ queryKey: ["student", "dashboard", profile.id] });
+      await queryClient.invalidateQueries({ queryKey: ["student", "dashboard", profile.id] });
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not submit your appeal."));
     } finally {
       setSubmitting(false);
     }

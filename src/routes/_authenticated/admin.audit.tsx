@@ -3,8 +3,18 @@ import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { formatAuditAction, formatAuditDetails, formatAuditTarget, formatFriendlyError } from "@/lib/friendly-errors";
+
+interface AuditLogRow {
+  id: string;
+  actor_id: string | null;
+  action: string;
+  target_type: string | null;
+  target_id: string | null;
+  details: Record<string, unknown>;
+  created_at: string;
+}
 
 export const Route = createFileRoute("/_authenticated/admin/audit")({
   head: () => ({
@@ -24,15 +34,7 @@ function AdminAuditPage() {
   const [search, setSearch] = useState("");
   const { data: logs, isPending, error } = useQuery({
     queryKey: ["admin", "audit-logs"],
-    queryFn: async () => {
-      const { data, error: logErr } = await supabase
-        .from("audit_logs")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(100);
-      if (logErr) throw logErr;
-      return data ?? [];
-    },
+    queryFn: async () => apiClient.get<AuditLogRow[]>("/api/admin/audit-logs"),
   });
 
   const rows = (logs ?? []).map((log) => {

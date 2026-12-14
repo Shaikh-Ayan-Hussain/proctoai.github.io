@@ -13,8 +13,9 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
-import { supabase } from "@/integrations/supabase/client";
-import { hasSupabaseClientConfig } from "@/lib/friendly-errors";
+import { subscribeAuthSession } from "@/lib/auth-session";
+import { getFirebaseClientAuth } from "@/lib/firebase";
+import { onAuthStateChanged } from "firebase/auth";
 
 function NotFoundComponent() {
   return (
@@ -158,17 +159,21 @@ function RootComponent() {
   const router = useRouter();
 
   useEffect(() => {
-    if (!hasSupabaseClientConfig()) return;
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event) => {
-      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
+    const unsubMem = subscribeAuthSession(() => {
       router.invalidate();
-      if (event !== "SIGNED_OUT") {
-        queryClient.invalidateQueries();
-      }
+      queryClient.invalidateQueries();
     });
-    return () => subscription.unsubscribe();
+    const auth = getFirebaseClientAuth();
+    const unsubFb = auth
+      ? onAuthStateChanged(auth, () => {
+          router.invalidate();
+          queryClient.invalidateQueries();
+        })
+      : undefined;
+    return () => {
+      unsubMem();
+      unsubFb?.();
+    };
   }, [queryClient, router]);
 
   return (

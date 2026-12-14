@@ -4,7 +4,7 @@ import { Download, Lock, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { RiskBadge } from "@/components/proctoai-brand";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { getDisplayAttemptStatus } from "@/lib/proctoai-domain";
 import { staffWorkspaceQuery } from "@/lib/teacher-queries";
@@ -36,27 +36,23 @@ function AdminReportsPage() {
   const examMap = new Map(exams.map((e) => [e.id, e.title]));
 
   async function toggleHold(attemptId: string, hold: boolean) {
-    const { error } = await supabase.rpc("set_legal_hold", { _attempt: attemptId, _hold: hold });
-    if (error) {
-      toast.error(formatFriendlyError(error, "Could not update photo hold."));
-      return;
+    try {
+      await apiClient.post(`/api/admin/attempts/${attemptId}/legal-hold`, { hold });
+      toast.success(hold ? "Photos locked so they will not be deleted." : "Photo lock removed.");
+      await queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not update photo hold."));
     }
-    toast.success(hold ? "Photos locked so they will not be deleted." : "Photo lock removed.");
-    queryClient.invalidateQueries({ queryKey: ["staff"] });
   }
 
   async function runPurge() {
-    const { data: paths, error } = await supabase.rpc("purge_expired_evidence");
-    if (error) {
-      toast.error(formatFriendlyError(error, "Could not clean up old photos."));
-      return;
+    try {
+      const res = await apiClient.post<{ purgedCount: number }>("/api/admin/evidence/purge");
+      toast.success(`Cleanup complete. ${res.purgedCount ?? 0} old photo record(s) removed.`);
+      await queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not clean up old photos."));
     }
-    const list = Array.isArray(paths) ? (paths as string[]) : [];
-    if (list.length > 0) {
-      await supabase.storage.from("evidence").remove(list);
-    }
-    toast.success(`Cleanup complete. ${list.length} old photo record(s) removed.`);
-    queryClient.invalidateQueries({ queryKey: ["staff"] });
   }
 
   return (

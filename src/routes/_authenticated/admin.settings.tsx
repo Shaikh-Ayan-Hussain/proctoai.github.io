@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { toast } from "sonner";
 import { DEFAULT_GRADE_SCALE, DEFAULT_RISK_CONFIG, formatEventLabel, type RiskWeightRule } from "@/lib/proctoai-domain";
 import { formatFriendlyError } from "@/lib/friendly-errors";
@@ -28,12 +28,7 @@ function AdminSettingsPage() {
   const queryClient = useQueryClient();
   const { data: settings } = useQuery({
     queryKey: ["admin", "settings"],
-    queryFn: async () => {
-      const { data: rows } = await supabase.from("system_settings").select("*");
-      const map: Record<string, unknown> = {};
-      for (const r of rows ?? []) map[r.setting_key] = r.setting_value;
-      return map;
-    },
+    queryFn: async () => apiClient.get<Record<string, unknown>>("/api/admin/settings"),
   });
 
   const [instName, setInstName] = useState("Apex State University");
@@ -120,14 +115,10 @@ function AdminSettingsPage() {
         ["risk_weights", weights],
       ];
       for (const [key, value] of updates) {
-        const { error } = await supabase.rpc("update_setting", {
-          _key: key,
-          _value: value as never,
-        });
-        if (error) throw error;
+        await apiClient.post("/api/admin/settings", { key, value });
       }
       toast.success("Settings saved. New rules apply to newly started exams.");
-      queryClient.invalidateQueries({ queryKey: ["admin", "settings"] });
+      await queryClient.invalidateQueries({ queryKey: ["admin", "settings"] });
     } catch (err) {
       toast.error(formatFriendlyError(err, "Could not save settings. Please try again."));
     } finally {

@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { evaluateProctoringEvent } from "@/lib/proctoring.functions";
 import { useAuthProfile } from "@/routes/_authenticated/route";
@@ -48,6 +48,7 @@ interface ExamPaper {
     final_cutoff_at: string;
     submitted_at: string | null;
     attempt_no: number;
+    risk_score?: number;
     capture_interval: number;
     camera_policy: string;
     server_now: string;
@@ -143,20 +144,22 @@ function OnlineExamPage() {
 
   const { data: examMeta } = useQuery({
     queryKey: ["exam-meta", examId],
-    queryFn: async () => {
-      const [{ data: ex }, { data: policyRow }] = await Promise.all([
-        supabase
-          .from("exams")
-          .select("id, title, description, instructions, duration_minutes, total_marks, pass_percentage, start_time, end_time, courses(course_code, course_name)")
-          .eq("id", examId)
-          .maybeSingle(),
-        supabase.from("system_settings").select("setting_value").eq("setting_key", "camera_policy").maybeSingle(),
-      ]);
-      return {
-        exam: ex,
-        cameraPolicy: typeof policyRow?.setting_value === "string" ? policyRow.setting_value : "block",
-      };
-    },
+    queryFn: async () =>
+      apiClient.get<{
+        exam: {
+          id: string;
+          title: string;
+          description: string | null;
+          instructions: string | null;
+          duration_minutes: number;
+          total_marks: number;
+          pass_percentage: number;
+          start_time: string;
+          end_time: string;
+          courses: { course_code: string; course_name: string };
+        };
+        cameraPolicy: string;
+      }>(`/api/student/exams/${examId}/meta`),
   });
 
   const stopCamera = useCallback(() => {
@@ -203,6 +206,15 @@ function OnlineExamPage() {
     return new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), "image/jpeg", 0.15));
   }, []);
 
+  const blobToDataUrl = useCallback((blob: Blob) => {
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+      reader.onerror = () => reject(new Error("Could not encode camera snapshot."));
+      reader.readAsDataURL(blob);
+    });
+  }, []);
+
   const emitEvent = useCallback(
     async (
       attemptId: string,
@@ -218,72 +230,79 @@ function OnlineExamPage() {
         evalEventType?: string;
       },
     ) => {
-      let evidencePath: string | null = null;
-      if (attachFrame && streamRef.current) {
-        const blob = await captureEvidenceBlob();
-        if (blob && blob.size <= 200 * 1024) {
-          const suffix =
-            typeof extraMeta?.["reason"] === "string"
-              ? extraMeta["reason"].toLowerCase().replace(/[^a-z0-9_-]/g, "_")
-              : eventType.toLowerCase();
-          const path = `${attemptId}/${Date.now()}-${suffix}.jpg`;
-          const { error: upErr } = await supabase.storage.from("evidence").upload(path, blob, { contentType: "image/jpeg" });
-          if (!upErr) {
-            evidencePath = path;
-            setSnapshotCount((c) => c + 1);
-          }
-        }
-      }
-      const { data: evRes, error: evErr } = await supabase.rpc("log_proctoring_event", {
-        _attempt: attemptId,
-        _type: eventType,
-        _source: source,
-        _severity: severity,
-        _metadata: {
-          ua: navigator.userAgent.slice(0, 120),
-          ...(extraMeta ?? {}),
-        },
-        _evidence_path: evidencePath as unknown as string,
-      });
-      if (evErr) return;
-
-      const eventId = (evRes as { event_id?: string } | null)?.event_id;
-      if (eventId && severity !== "info") {
-        try {
-          const aiRes = await runAiEval({
-            data: {
-              attemptId,
-              eventId,
-              eventType: evalOverrides?.evalEventType ?? eventType,
-              features: {
-                face_present: evalOverrides?.facePresent ?? (streamRef.current ? 1 : 0),
-                face_count: evalOverrides?.faceCount ?? (streamRef.current ? 1 : 0),
-                head_yaw_deviation: evalOverrides?.headYawDeviation ?? (eventType === "TAB_SWITCH" ? 34 : 8),
-                tab_switch_count: countersRef.current.tabs,
-                blur_count: countersRef.current.blurs,
-                fullscreen_exit_count: countersRef.current.fsExits,
-              },
+      try {
+        const evRes = await apiClient.post<{ accepted?: boolean; event_id?: string; risk_score?: number }>(
+          `/api/student/attempts/${attemptId}/proctoring-event`,
+          {
+            eventType,
+            source,
+            severity,
+            metadata: {
+              ua: navigator.userAgent.slice(0, 120),
+              ...(extraMeta ?? {}),
             },
-          });
-          if (typeof aiRes?.attempt_risk_score === "number") {
-            setLiveRiskScore(aiRes.attempt_risk_score);
-            return;
-          }
-        } catch {
-          // Fall back to reading DB-calculated risk_score directly
+          },
+        );
+        if (typeof evRes.risk_score === "number") {
+          setLiveRiskScore(evRes.risk_score);
         }
-      }
 
-      const { data: attemptRow } = await supabase
-        .from("attempts")
-        .select("risk_score")
-        .eq("id", attemptId)
-        .maybeSingle();
-      if (typeof attemptRow?.risk_score === "number") {
-        setLiveRiskScore(attemptRow.risk_score);
+        const eventId = evRes.event_id;
+        if (!eventId) return;
+
+        if (attachFrame && streamRef.current) {
+          try {
+            const blob = await captureEvidenceBlob();
+            if (blob && blob.size <= 200 * 1024) {
+              const suffix =
+                typeof extraMeta?.["reason"] === "string"
+                  ? extraMeta["reason"].toLowerCase().replace(/[^a-z0-9_-]/g, "_")
+                  : eventType.toLowerCase();
+              const dataUrl = await blobToDataUrl(blob);
+              if (dataUrl) {
+                await apiClient.post("/api/student/evidence/upload", {
+                  attemptId,
+                  eventId,
+                  fileName: `${Date.now()}-${suffix}.jpg`,
+                  dataUrl,
+                });
+                setSnapshotCount((c) => c + 1);
+              }
+            }
+          } catch {
+            // Do not interrupt live exam if snapshot upload fails momentarily
+          }
+        }
+
+        if (severity !== "info") {
+          try {
+            const aiRes = await runAiEval({
+              data: {
+                attemptId,
+                eventId,
+                eventType: evalOverrides?.evalEventType ?? eventType,
+                features: {
+                  face_present: evalOverrides?.facePresent ?? (streamRef.current ? 1 : 0),
+                  face_count: evalOverrides?.faceCount ?? (streamRef.current ? 1 : 0),
+                  head_yaw_deviation: evalOverrides?.headYawDeviation ?? (eventType === "TAB_SWITCH" ? 34 : 8),
+                  tab_switch_count: countersRef.current.tabs,
+                  blur_count: countersRef.current.blurs,
+                  fullscreen_exit_count: countersRef.current.fsExits,
+                },
+              },
+            });
+            if (typeof aiRes?.attempt_risk_score === "number") {
+              setLiveRiskScore(aiRes.attempt_risk_score);
+            }
+          } catch {
+            // Keep risk_score already returned by proctoring-event endpoint
+          }
+        }
+      } catch {
+        // Ignore transient network errors during live event logging
       }
     },
-    [captureEvidenceBlob, runAiEval],
+    [blobToDataUrl, captureEvidenceBlob, runAiEval],
   );
 
   async function handleStartExam() {
@@ -309,24 +328,12 @@ function OnlineExamPage() {
 
     setStarting(true);
     try {
-      const { data: attemptId, error } = await supabase.rpc("start_attempt", {
-        _exam: examId,
-        _camera: cameraState === "granted" ? "granted" : "denied",
-        _notice_version: "v2.1",
-        _user_agent: navigator.userAgent,
+      const { attemptId } = await apiClient.post<{ attemptId: string }>(`/api/student/exams/${examId}/start`, {
+        camera: cameraState === "granted" ? "granted" : "denied",
+        noticeVersion: "v2.1",
+        userAgent: navigator.userAgent,
       });
-      if (error || !attemptId) {
-        if (document.fullscreenElement) await document.exitFullscreen?.().catch(() => {});
-        toast.error(formatFriendlyError(error, "Could not start the exam. Please try again."));
-        return;
-      }
-      const { data: loaded, error: paperErr } = await supabase.rpc("get_attempt_paper", { _attempt: attemptId });
-      if (paperErr || !loaded) {
-        if (document.fullscreenElement) await document.exitFullscreen?.().catch(() => {});
-        toast.error(formatFriendlyError(paperErr, "Could not load the exam questions."));
-        return;
-      }
-      const parsed = loaded as unknown as ExamPaper;
+      const parsed = await apiClient.get<ExamPaper>(`/api/student/attempts/${attemptId}/paper`);
       paperRef.current = parsed;
       setPaper(parsed);
       if (!["InProgress", "Flagged"].includes(parsed.attempt.status) || Boolean(parsed.attempt.submitted_at)) {
@@ -336,13 +343,8 @@ function OnlineExamPage() {
         return;
       }
 
-      const { data: existingAttempt } = await supabase
-        .from("attempts")
-        .select("risk_score")
-        .eq("id", parsed.attempt.id)
-        .maybeSingle();
-      if (typeof existingAttempt?.risk_score === "number") {
-        setLiveRiskScore(existingAttempt.risk_score);
+      if (typeof parsed.attempt.risk_score === "number") {
+        setLiveRiskScore(parsed.attempt.risk_score);
       }
 
       serverOffsetMsRef.current = new Date(parsed.attempt.server_now).getTime() - Date.now();
@@ -360,6 +362,9 @@ function OnlineExamPage() {
       if (inFs) {
         void emitEvent(parsed.attempt.id, "FULLSCREEN_ENTER", "browser", "info", false);
       }
+    } catch (err) {
+      if (document.fullscreenElement) await document.exitFullscreen?.().catch(() => {});
+      toast.error(formatFriendlyError(err, "Could not start the exam. Please try again."));
     } finally {
       setStarting(false);
     }
@@ -380,13 +385,12 @@ function OnlineExamPage() {
     try {
       const queue = JSON.parse(raw) as QueuedAnswer[];
       for (const item of queue) {
-        await supabase.rpc("save_answer", {
-          _attempt: attemptId,
-          _question: item.questionId,
-          _option: item.optionId as unknown as string,
-          _answer_text: item.answerText as unknown as string,
-          _marked: item.marked,
-          _client_saved_at: item.clientSavedAt,
+        await apiClient.post(`/api/student/attempts/${attemptId}/answer`, {
+          questionId: item.questionId,
+          selectedOptionId: item.optionId,
+          answerText: item.answerText,
+          markedForReview: item.marked,
+          clientSavedAt: item.clientSavedAt,
         });
       }
       localStorage.removeItem(key);
@@ -416,15 +420,13 @@ function OnlineExamPage() {
     };
     setSaveLabel("Saving...");
     try {
-      const { error } = await supabase.rpc("save_answer", {
-        _attempt: currentPaper.attempt.id,
-        _question: payload.questionId,
-        _option: payload.optionId as unknown as string,
-        _answer_text: payload.answerText as unknown as string,
-        _marked: payload.marked,
-        _client_saved_at: payload.clientSavedAt,
+      await apiClient.post(`/api/student/attempts/${currentPaper.attempt.id}/answer`, {
+        questionId: payload.questionId,
+        selectedOptionId: payload.optionId,
+        answerText: payload.answerText,
+        markedForReview: payload.marked,
+        clientSavedAt: payload.clientSavedAt,
       });
-      if (error) throw error;
       setSaveLabel("Saved");
     } catch {
       const key = `proctoai_offline_${currentPaper.attempt.id}`;
@@ -460,19 +462,19 @@ function OnlineExamPage() {
       try {
         await flushDirtyShortAnswers();
         await flushOfflineQueue(currentPaper.attempt.id);
-        const { data: res, error } = await supabase.rpc("submit_attempt", { _attempt: currentPaper.attempt.id });
-        if (error) {
-          toast.error(formatFriendlyError(error, "Could not submit your exam. Please try again."));
-          return;
-        }
+        const res = await apiClient.post<{ status?: string; submitted_at?: string }>(
+          `/api/student/attempts/${currentPaper.attempt.id}/submit`,
+        );
         stopCamera();
         if (document.fullscreenElement) {
           await document.exitFullscreen?.().catch(() => {});
         }
-        setSubmittedAt((res as { submitted_at?: string } | null)?.submitted_at ?? new Date().toISOString());
+        setSubmittedAt(res.submitted_at ?? new Date().toISOString());
         setConfirmSubmit(false);
         setPhase("submitted");
         toast.success(auto ? "Time is up. Your exam was submitted automatically." : "Exam submitted successfully!");
+      } catch (err) {
+        toast.error(formatFriendlyError(err, "Could not submit your exam. Please try again."));
       } finally {
         setSubmitting(false);
       }
@@ -494,9 +496,13 @@ function OnlineExamPage() {
       }
     }, 1000);
     const resync = setInterval(async () => {
-      const { data: srvNow } = await supabase.rpc("server_time");
-      if (typeof srvNow === "string") {
-        serverOffsetMsRef.current = new Date(srvNow).getTime() - Date.now();
+      try {
+        const health = await apiClient.get<{ checked_at?: string }>("/api/health");
+        if (typeof health.checked_at === "string") {
+          serverOffsetMsRef.current = new Date(health.checked_at).getTime() - Date.now();
+        }
+      } catch {
+        // Ignore transient resync failure
       }
     }, 30_000);
     return () => {
@@ -874,8 +880,12 @@ function OnlineExamPage() {
     if (!paper) return;
     stopCamera();
     setCameraState("denied");
-    await supabase.rpc("withdraw_camera_consent", { _attempt: paper.attempt.id });
-    toast.info("Webcam consent withdrawn. Continuing under browser monitoring.");
+    try {
+      await apiClient.post(`/api/student/attempts/${paper.attempt.id}/withdraw-consent`);
+      toast.info("Webcam consent withdrawn. Continuing under browser monitoring.");
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not update camera consent."));
+    }
   }
 
   // PHASE 1: Instructions & Privacy Consent

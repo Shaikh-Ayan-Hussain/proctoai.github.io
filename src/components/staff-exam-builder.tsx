@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { validateExamSchedule } from "@/lib/proctoai-domain";
 import { staffWorkspaceQuery } from "@/lib/teacher-queries";
@@ -57,14 +57,13 @@ export function StaffExamBuilder({ examId = "" }: { examId?: string }) {
     setShuffleQuestions(ex.shuffle_questions);
     setShuffleOptions(ex.shuffle_options);
     let cancelled = false;
-    void supabase
-      .from("exam_questions")
-      .select("question_id")
-      .eq("exam_id", examId)
-      .then(({ data: rows, error }) => {
-        if (cancelled) return;
-        if (error) toast.error(formatFriendlyError(error, "Could not load exam questions."));
-        else setSelectedQIds((rows ?? []).map((q) => q.question_id));
+    void apiClient
+      .get<{ questionIds: string[] }>(`/api/staff/exams/${examId}`)
+      .then((res) => {
+        if (!cancelled) setSelectedQIds(res.questionIds ?? []);
+      })
+      .catch((err) => {
+        if (!cancelled) toast.error(formatFriendlyError(err, "Could not load exam questions."));
       });
     return () => {
       cancelled = true;
@@ -96,9 +95,9 @@ export function StaffExamBuilder({ examId = "" }: { examId?: string }) {
     }
     setSaving(true);
     try {
-      const { error } = await supabase.rpc("save_staff_exam", {
-        _publish: publish,
-        _exam: {
+      await apiClient.post("/api/staff/exams", {
+        publish,
+        exam: {
           ...(examId ? { id: examId } : {}),
           course_id: activeCourseId,
           title: title.trim(),
@@ -113,12 +112,8 @@ export function StaffExamBuilder({ examId = "" }: { examId?: string }) {
           question_ids: selectedQIds,
         },
       });
-      if (error) {
-        toast.error(formatFriendlyError(error, "Could not save this exam."));
-        return;
-      }
       toast.success(publish ? "Exam published and students notified." : "Exam saved as draft.");
-      queryClient.invalidateQueries({ queryKey: ["staff"] });
+      await queryClient.invalidateQueries({ queryKey: ["staff"] });
       navigate({ to: destination });
     } catch (err) {
       toast.error(formatFriendlyError(err, "Could not save this exam."));

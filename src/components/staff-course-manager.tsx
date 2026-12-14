@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { staffWorkspaceQuery } from "@/lib/teacher-queries";
 import { useAuthProfile } from "@/routes/_authenticated/route";
@@ -60,16 +60,14 @@ export function StaffCourseManager() {
     setBusy(true);
     try {
       const values = {
+        ...(editingId ? { id: editingId } : {}),
         course_code: code.trim().toUpperCase(),
         course_name: name.trim(),
-        department: department.trim(),
+        department: department.trim() || null,
         teacher_id: teacher,
       };
       if (!values.teacher_id) throw new Error("Please select a teacher for this course.");
-      const res = editingId
-        ? await supabase.from("courses").update(values).eq("id", editingId).select("id").single()
-        : await supabase.from("courses").insert(values).select("id").single();
-      if (res.error) throw res.error;
+      await apiClient.post("/api/staff/courses", values);
       toast.success(editingId ? "Course updated." : "Course created.");
       setOpen(false);
       await refresh();
@@ -92,16 +90,16 @@ export function StaffCourseManager() {
     let firstErrorMessage = "";
     try {
       for (const id of cleanIds) {
-        const res = await supabase.from("enrollments").insert({ course_id: selectedCourseId, student_id: id });
         const person = students.find((s) => s.id === id);
         const label = person?.full_name ?? "Student";
-        if (res.error) {
-          const friendly = formatFriendlyError(res.error, "Could not add this student.");
-          if (!firstErrorMessage) firstErrorMessage = friendly;
-          messages.push(`${label}: ${friendly}`);
-        } else {
+        try {
+          await apiClient.post("/api/staff/enrollments", { course_id: selectedCourseId, student_id: id });
           successCount += 1;
           messages.push(`${label}: Added to course.`);
+        } catch (err) {
+          const friendly = formatFriendlyError(err, "Could not add this student.");
+          if (!firstErrorMessage) firstErrorMessage = friendly;
+          messages.push(`${label}: ${friendly}`);
         }
       }
       setReport(messages);
@@ -149,19 +147,13 @@ export function StaffCourseManager() {
     if (!isAdmin || !confirmDeleteCourse) return;
     setBusy(true);
     try {
-      const res = await supabase.from("courses").delete().eq("id", confirmDeleteCourse.id);
-      if (res.error) {
-        toast.error(
-          res.error.code === "23503"
-            ? "Please delete this course's exams first before deleting the course."
-            : formatFriendlyError(res.error, "Could not delete this course."),
-        );
-        return;
-      }
+      await apiClient.delete(`/api/staff/courses/${confirmDeleteCourse.id}`);
       toast.success("Course deleted.");
       if (course === confirmDeleteCourse.id) setCourse("");
       setConfirmDeleteCourse(null);
       await refresh();
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not delete this course."));
     } finally {
       setBusy(false);
     }
@@ -458,14 +450,12 @@ export function StaffCourseManager() {
           if (!confirmRemoveEnrollment) return;
           setBusy(true);
           try {
-            const res = await supabase.from("enrollments").delete().eq("id", confirmRemoveEnrollment.id);
-            if (res.error) {
-              toast.error(formatFriendlyError(res.error, "Could not remove student."));
-              return;
-            }
+            await apiClient.delete(`/api/staff/enrollments/${confirmRemoveEnrollment.id}`);
             toast.success("Student removed from course.");
             setConfirmRemoveEnrollment(null);
             await refresh();
+          } catch (err) {
+            toast.error(formatFriendlyError(err, "Could not remove student."));
           } finally {
             setBusy(false);
           }

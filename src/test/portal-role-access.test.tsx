@@ -24,57 +24,79 @@ const mockState = vi.hoisted<{
   signOut: vi.fn().mockResolvedValue({ error: null }),
 }));
 
-function createQueryChain(table: string) {
-  const singleResult = () =>
-    table === "profiles" && mockState.session.user
-      ? Promise.resolve({
-          data: {
-            id: mockState.session.user.id,
-            full_name: mockState.session.fullName,
-            email: mockState.session.user.email,
-            user_code: mockState.session.role === "admin" ? "ADM-01" : "FAC-101",
-            department: "Computer Science",
-            semester: null,
-            phone: null,
-            status: mockState.session.status,
-          },
-          error: null,
-        })
-      : Promise.resolve({ data: null, error: null });
+vi.mock("@/lib/api-client", () => {
+  class ApiClientError extends Error {
+    status: number;
+    code?: string;
+    actualRole?: UserRole;
+    constructor(status: number, message: string, code?: string, actualRole?: UserRole) {
+      super(message);
+      this.status = status;
+      if (code) this.code = code;
+      if (actualRole) this.actualRole = actualRole;
+    }
+  }
 
-  const listResult = () => Promise.resolve({ data: [], error: null });
-  const chain: Record<string, unknown> = {
-    select: () => chain,
-    eq: () => chain,
-    in: () => chain,
-    order: () => chain,
-    limit: () => chain,
-    insert: () => chain,
-    update: () => chain,
-    delete: () => chain,
-    maybeSingle: singleResult,
-    single: singleResult,
-    then: (onFulfilled: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) =>
-      listResult().then(onFulfilled, onRejected),
+  const emptyWorkspace = {
+    courses: [],
+    exams: [],
+    questions: [],
+    attempts: [],
+    events: [],
+    results: [],
+    decisions: [],
+    appeals: [],
+    enrollments: [],
+    evidence: [],
+    aiPredictions: [],
+    profiles: [],
+    userRoles: [],
   };
-  return chain;
-}
 
-vi.mock("@/integrations/supabase/client", () => ({
-  supabase: {
-    auth: {
-      getUser: vi.fn(async () => ({ data: { user: mockState.session.user }, error: null })),
-      signOut: mockState.signOut,
-      onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
+  return {
+    ApiClientError,
+    apiClient: {
+      getMe: vi.fn(async () => {
+        if (!mockState.session.user) return null;
+        return {
+          id: mockState.session.user.id,
+          email: mockState.session.user.email,
+          full_name: mockState.session.fullName,
+          user_code: mockState.session.role === "admin" ? "ADM-01" : "FAC-101",
+          department: "Computer Science",
+          semester: null,
+          phone: null,
+          status: mockState.session.status,
+          role: mockState.session.role,
+          hasPassword: true,
+        };
+      }),
+      logout: mockState.signOut,
+      getBootstrapStatus: vi.fn(async () => ({ hasAdmin: true })),
+      get: vi.fn(async (path: string) => {
+        if (path === "/api/staff/workspace") return emptyWorkspace;
+        if (path === "/api/student/dashboard") {
+          return {
+            enrollments: [],
+            exams: [],
+            attempts: [],
+            results: [],
+            notifications: [],
+            retakeGrants: [],
+            decisions: [],
+            appeals: [],
+          };
+        }
+        if (path === "/api/admin/audit-logs") return [];
+        if (path === "/api/admin/settings") return {};
+        if (path === "/api/health") return { status: "ok", db: "connected" };
+        return {};
+      }),
+      post: vi.fn(async () => ({})),
+      delete: vi.fn(async () => ({})),
     },
-    from: vi.fn((table: string) => createQueryChain(table)),
-    rpc: vi.fn(async (fn: string) => {
-      if (fn === "get_my_role") return { data: mockState.session.role, error: null };
-      return { data: null, error: null };
-    }),
-    storage: { from: vi.fn(() => ({ remove: vi.fn().mockResolvedValue({ error: null }) })) },
-  },
-}));
+  };
+});
 
 vi.mock("@tanstack/react-start", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-start")>();
@@ -161,15 +183,18 @@ describe("Teacher and admin portal route loading & role access", () => {
     cleanup();
   });
 
-  it.each(["/teacher", "/admin"])("redirects unauthenticated visitors from %s to /login", async (path) => {
-    mockState.session.user = null;
-    const { router, queryClient } = await renderRoute(path);
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe("/login");
-      expect((router.state.location.search as Record<string, unknown>)["redirect"]).toBe(path);
-    });
-    queryClient.clear();
-  });
+  it.each(["/teacher", "/admin"])(
+    "redirects unauthenticated visitors from %s to /login",
+    async (path) => {
+      mockState.session.user = null;
+      const { router, queryClient } = await renderRoute(path);
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe("/login");
+        expect((router.state.location.search as Record<string, unknown>)["redirect"]).toBe(path);
+      });
+      queryClient.clear();
+    },
+  );
 
   it("signs out inactive accounts and redirects them to /login", async () => {
     mockState.session.status = "inactive";
@@ -181,12 +206,15 @@ describe("Teacher and admin portal route loading & role access", () => {
     queryClient.clear();
   });
 
-  it.each(["/teacher/login", "/admin/login"])("keeps dedicated staff sign-in %s public", async (path) => {
-    mockState.session.user = null;
-    const { router, queryClient } = await renderRoute(path);
-    await waitFor(() => expect(router.state.location.pathname).toBe(path));
-    queryClient.clear();
-  });
+  it.each(["/teacher/login", "/admin/login"])(
+    "keeps dedicated staff sign-in %s public",
+    async (path) => {
+      mockState.session.user = null;
+      const { router, queryClient } = await renderRoute(path);
+      await waitFor(() => expect(router.state.location.pathname).toBe(path));
+      queryClient.clear();
+    },
+  );
 
   it("loads all teacher portal routes cleanly for a teacher without errors", async () => {
     mockState.session.role = "teacher";

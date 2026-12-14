@@ -8,7 +8,7 @@ import { format } from "date-fns";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { StatusPill } from "@/components/proctoai-brand";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { staffWorkspaceQuery } from "@/lib/teacher-queries";
 import { useAuthProfile } from "@/routes/_authenticated/route";
@@ -29,41 +29,35 @@ export function StaffExamManager() {
   const attempts = data?.attempts ?? [];
 
   async function handlePublish(examId: string) {
-    const { error } = await supabase.rpc("publish_exam", { _exam: examId });
-    if (error) {
-      toast.error(formatFriendlyError(error, "Could not publish this exam."));
-      return;
+    try {
+      await apiClient.post(`/api/staff/exams/${examId}/status`, { action: "publish" });
+      toast.success("Exam published.");
+      await queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not publish this exam."));
     }
-    toast.success("Exam published.");
-    queryClient.invalidateQueries({ queryKey: ["staff"] });
   }
 
   async function handleDuplicate(ex: (typeof exams)[number]) {
-    const { error } = await supabase.rpc("duplicate_staff_exam", { _source: ex.id });
-    if (error) {
-      toast.error(formatFriendlyError(error, "Could not copy this exam."));
-      return;
+    try {
+      await apiClient.post(`/api/staff/exams/${ex.id}/duplicate`);
+      toast.success("Exam copied as a draft.");
+      await queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not copy this exam."));
     }
-    toast.success("Exam copied as a draft.");
-    queryClient.invalidateQueries({ queryKey: ["staff"] });
   }
 
   async function handleConfirmDelete() {
     if (!deleteTargetId) return;
     setDeleting(true);
     try {
-      const { error } = await supabase.from("exams").delete().eq("id", deleteTargetId);
-      if (error) {
-        toast.error(
-          error.code === "23503"
-            ? "Students have already attempted this exam, so it cannot be deleted."
-            : formatFriendlyError(error, "Could not delete this exam."),
-        );
-        return;
-      }
+      await apiClient.delete(`/api/staff/exams/${deleteTargetId}`);
       toast.success("Exam deleted.");
       setDeleteTargetId(null);
-      queryClient.invalidateQueries({ queryKey: ["staff"] });
+      await queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not delete this exam."));
     } finally {
       setDeleting(false);
     }
@@ -158,11 +152,12 @@ export function StaffExamManager() {
                             size="sm"
                             variant="outline"
                             onClick={async () => {
-                              const { error } = await supabase.from("exams").update({ status: "closed" }).eq("id", ex.id);
-                              if (error) toast.error(formatFriendlyError(error, "Could not close this exam."));
-                              else {
+                              try {
+                                await apiClient.post(`/api/staff/exams/${ex.id}/status`, { action: "close" });
                                 toast.success("Exam closed.");
-                                void queryClient.invalidateQueries({ queryKey: ["staff"] });
+                                await queryClient.invalidateQueries({ queryKey: ["staff"] });
+                              } catch (err) {
+                                toast.error(formatFriendlyError(err, "Could not close this exam."));
                               }
                             }}
                           >

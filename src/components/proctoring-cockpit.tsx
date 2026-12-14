@@ -9,8 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { supabase } from "@/integrations/supabase/client";
-import type { Json } from "@/integrations/supabase/types";
+import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { formatEventLabel, getDisplayAttemptStatus } from "@/lib/proctoai-domain";
 import { getAuthorizedEvidenceUrl } from "@/lib/proctoring.functions";
@@ -42,7 +41,7 @@ interface CockpitProps {
     event_time: string;
     review_status: string;
     reviewer_notes: string | null;
-    metadata?: Json | null;
+    metadata?: Record<string, unknown> | null;
   }>;
   evidence: Array<{ id: string; event_id: string; attempt_id: string; captured_at: string; legal_hold: boolean }>;
   decisions: Array<{ attempt_id: string; decision: string; notes: string | null; decided_at: string }>;
@@ -102,17 +101,14 @@ export function ProctoringCockpit({
   async function handleEventStatus(eventId: string, status: "reviewed" | "dismissed") {
     setBusy(true);
     try {
-      const { error } = await supabase.rpc("review_event", {
-        _event: eventId,
-        _status: status,
-        _notes: notes.trim() || "Checked by teacher",
+      await apiClient.post(`/api/staff/events/${eventId}/review`, {
+        status,
+        notes: notes.trim() || "Checked by teacher",
       });
-      if (error) {
-        toast.error(formatFriendlyError(error, "Could not update alert status."));
-        return;
-      }
       toast.success(status === "dismissed" ? "Alert dismissed." : "Alert marked as checked.");
-      queryClient.invalidateQueries({ queryKey: ["staff"] });
+      await queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not update alert status."));
     } finally {
       setBusy(false);
     }
@@ -126,31 +122,28 @@ export function ProctoringCockpit({
     }
     setBusy(true);
     try {
-      const { error } = await supabase.rpc("record_review", {
-        _attempt: selectedAttempt.id,
-        _decision: decision,
-        _notes: notes.trim(),
+      await apiClient.post(`/api/staff/attempts/${selectedAttempt.id}/review`, {
+        decision,
+        notes: notes.trim(),
       });
-      if (error) {
-        toast.error(formatFriendlyError(error, "Could not save review decision."));
-        return;
-      }
       toast.success(decision === "cleared" ? "Exam cleared and ready to publish." : "Warning confirmed for this exam.");
       setNotes("");
-      queryClient.invalidateQueries({ queryKey: ["staff"] });
+      await queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not save review decision."));
     } finally {
       setBusy(false);
     }
   }
 
   async function handleLegalHold(attemptId: string, hold: boolean) {
-    const { error } = await supabase.rpc("set_legal_hold", { _attempt: attemptId, _hold: hold });
-    if (error) {
-      toast.error(formatFriendlyError(error, "Could not update photo hold."));
-      return;
+    try {
+      await apiClient.post(`/api/admin/attempts/${attemptId}/legal-hold`, { hold });
+      toast.success(hold ? "Photos locked so they will stay saved." : "Photo lock removed.");
+      await queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not update photo hold."));
     }
-    toast.success(hold ? "Photos locked so they will stay saved." : "Photo lock removed.");
-    queryClient.invalidateQueries({ queryKey: ["staff"] });
   }
 
   async function viewEvidence(evidenceId: string, eventLabel: string) {
@@ -342,7 +335,7 @@ export function ProctoringCockpit({
                       const pred = aiMap.get(ev.id);
                       const meta =
                         ev.metadata && typeof ev.metadata === "object" && !Array.isArray(ev.metadata)
-                          ? (ev.metadata as Record<string, Json | undefined>)
+                          ? ev.metadata
                           : null;
                       const isHeadMove = meta?.["reason"] === "head_movement";
                       const yaw = typeof meta?.["head_yaw_deviation"] === "number" ? meta["head_yaw_deviation"] : null;

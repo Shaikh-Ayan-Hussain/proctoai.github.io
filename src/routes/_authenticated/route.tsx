@@ -1,6 +1,5 @@
 import { createFileRoute, Outlet, redirect, useRouteContext } from "@tanstack/react-router";
-import { supabase } from "@/integrations/supabase/client";
-import { hasSupabaseClientConfig } from "@/lib/friendly-errors";
+import { ApiClientError, apiClient } from "@/lib/api-client";
 import type { UserRole } from "@/lib/proctoai-domain";
 
 export interface AuthProfile {
@@ -13,6 +12,7 @@ export interface AuthProfile {
   phone: string | null;
   status: string;
   role: UserRole;
+  hasPassword?: boolean;
 }
 
 export function useAuthProfile(): AuthProfile {
@@ -23,47 +23,42 @@ export function useAuthProfile(): AuthProfile {
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async ({ location }) => {
-    if (!hasSupabaseClientConfig()) {
+    let user = null;
+    try {
+      user = await apiClient.getMe();
+    } catch (err) {
+      if (err instanceof ApiClientError && err.code === "ACCOUNT_INACTIVE") {
+        await apiClient.logout();
+      }
       throw redirect({
         to: "/login",
         search: { redirect: location.pathname },
       });
     }
-    const { data, error } = await supabase.auth.getUser();
-    if (error || !data.user) {
-      throw redirect({
-        to: "/login",
-        search: { redirect: location.pathname },
-      });
-    }
-    const uid = data.user.id;
-    const [{ data: profile }, { data: roleRes }] = await Promise.all([
-      supabase
-        .from("profiles")
-        .select("id, full_name, email, user_code, department, semester, phone, status")
-        .eq("id", uid)
-        .maybeSingle(),
-      supabase.rpc("get_my_role"),
-    ]);
 
-    if (profile?.status === "inactive") {
-      await supabase.auth.signOut();
+    if (!user) {
+      throw redirect({
+        to: "/login",
+        search: { redirect: location.pathname },
+      });
+    }
+
+    if (user.status === "inactive") {
+      await apiClient.logout();
       throw redirect({ to: "/login" });
     }
 
-    const role: UserRole =
-      roleRes === "admin" || roleRes === "teacher" ? roleRes : "student";
-
     const authProfile: AuthProfile = {
-      id: uid,
-      full_name: profile?.full_name || data.user.email?.split("@")[0] || "User",
-      email: profile?.email || data.user.email || "",
-      user_code: profile?.user_code ?? null,
-      department: profile?.department ?? null,
-      semester: profile?.semester ?? null,
-      phone: profile?.phone ?? null,
-      status: profile?.status ?? "active",
-      role,
+      id: user.id,
+      full_name: user.full_name || user.email.split("@")[0] || "User",
+      email: user.email,
+      user_code: user.user_code ?? null,
+      department: user.department ?? null,
+      semester: user.semester ?? null,
+      phone: user.phone ?? null,
+      status: user.status,
+      role: user.role,
+      hasPassword: user.hasPassword,
     };
 
     return { authProfile };

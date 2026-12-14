@@ -1,13 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Eye, EyeOff, Lock } from "lucide-react";
+import { confirmPasswordReset, verifyPasswordResetCode } from "firebase/auth";
 import { ProctoLogo } from "@/components/proctoai-brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { supabase } from "@/integrations/supabase/client";
-import { formatAuthEmailError, getPasswordRequirements, parseAuthCallbackUrl } from "@/lib/auth-email-helpers";
-import { hasSupabaseClientConfig } from "@/lib/friendly-errors";
+import { getPasswordRequirements } from "@/lib/auth-email-helpers";
+import { getFirebaseClientAuth } from "@/lib/firebase";
+import { apiClient } from "@/lib/api-client";
+import { formatFriendlyError } from "@/lib/friendly-errors";
 import { validatePasswordPolicy } from "@/lib/proctoai-domain";
 import { toast } from "sonner";
 
@@ -34,88 +36,47 @@ function ResetPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [checking, setChecking] = useState(true);
-  const [canReset, setCanReset] = useState(false);
+  const [oobCode, setOobCode] = useState<string | null>(null);
+  const [canResetSignedIn, setCanResetSignedIn] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    const parsed = parseAuthCallbackUrl(window.location.search, window.location.hash);
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("oobCode");
 
-    if (parsed.error || parsed.errorDescription) {
-      setLinkError(formatAuthEmailError(parsed.errorDescription ?? parsed.error ?? "Recovery link expired."));
-      setChecking(false);
-      return;
-    }
-    if (!hasSupabaseClientConfig()) {
-      setLinkError("Database connection is not set up yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in your environment settings.");
-      setChecking(false);
-      return;
-    }
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    async function check() {
+      if (code) {
+        const auth = getFirebaseClientAuth();
+        if (auth) {
+          try {
+            await verifyPasswordResetCode(auth, code);
+            if (!active) return;
+            setOobCode(code);
+            setChecking(false);
+            return;
+          } catch {
+            if (!active) return;
+            setLinkError("This recovery link is invalid or has expired.");
+            setChecking(false);
+            return;
+          }
+        }
+      }
+      const me = await apiClient.getMe().catch(() => null);
       if (!active) return;
-      if (event === "PASSWORD_RECOVERY" || (session && (parsed.hasRecoveryHash || Boolean(parsed.code)))) {
-        setCanReset(true);
-        setChecking(false);
+      if (me) {
+        setCanResetSignedIn(true);
+      } else {
+        setLinkError("Please sign in first or request a password reset link.");
       }
-    });
-
-    async function initRecovery() {
-      if (parsed.tokenHash && parsed.type === "recovery") {
-        const { error } = await supabase.auth.verifyOtp({
-          token_hash: parsed.tokenHash,
-          type: "recovery",
-        });
-        if (!active) return;
-        if (error) {
-          setLinkError(formatAuthEmailError(error.message));
-        } else {
-          setCanReset(true);
-        }
-        setChecking(false);
-        return;
-      }
-
-      if (parsed.code) {
-        const { error } = await supabase.auth.exchangeCodeForSession(parsed.code);
-        if (!active) return;
-        if (error) {
-          setLinkError(formatAuthEmailError(error.message));
-        } else {
-          setCanReset(true);
-        }
-        setChecking(false);
-        return;
-      }
-
-      if (parsed.hasRecoveryHash || parsed.hasAccessToken) {
-        const { data } = await supabase.auth.getSession();
-        if (!active) return;
-        if (data.session) {
-          setCanReset(true);
-          setChecking(false);
-          return;
-        }
-        window.setTimeout(async () => {
-          if (!active) return;
-          const { data: retry } = await supabase.auth.getSession();
-          if (!active) return;
-          if (retry.session) setCanReset(true);
-          else setLinkError("This recovery link is invalid or has expired. Please request a new reset email.");
-          setChecking(false);
-        }, 1500);
-        return;
-      }
-
       setChecking(false);
     }
 
-    void initRecovery();
-
+    void check();
     return () => {
       active = false;
-      subscription.unsubscribe();
     };
   }, []);
 
@@ -131,27 +92,27 @@ function ResetPasswordPage() {
       setErr("Passwords do not match.");
       return;
     }
-    if (!hasSupabaseClientConfig()) {
-      setErr("Database connection is not set up yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in your environment settings.");
-      return;
-    }
     setLoading(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) {
-        setErr(formatAuthEmailError(error.message));
-        return;
+      if (oobCode) {
+        const auth = getFirebaseClientAuth();
+        if (!auth) throw new Error("Authentication service unavailable.");
+        await confirmPasswordReset(auth, oobCode, password);
+      } else {
+        await apiClient.post("/api/auth/change-password", { newPassword: password });
       }
-      await supabase.auth.signOut();
       setDone(true);
       toast.success("Password updated successfully");
       window.setTimeout(() => navigate({ to: "/login" }), 1800);
+    } catch (error) {
+      setErr(formatFriendlyError(error, "Could not update password."));
     } finally {
       setLoading(false);
     }
   }
 
   const reqs = getPasswordRequirements(password, confirm);
+  const canShowForm = Boolean(oobCode) || canResetSignedIn;
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-8 sm:p-6">
@@ -164,16 +125,16 @@ function ResetPasswordPage() {
           </Link>
         </div>
         {checking ? (
-          <div className="mt-6 py-8 text-center text-sm text-muted-foreground">Verifying recovery link...</div>
-        ) : !canReset ? (
+          <div className="mt-6 py-8 text-center text-sm text-muted-foreground">Checking reset link...</div>
+        ) : !canShowForm ? (
           <div className="mt-6 space-y-3 rounded-xl border border-warning/30 bg-warning-soft p-5 text-center">
             <AlertTriangle className="mx-auto h-9 w-9 text-warning" />
             <h1 className="text-lg font-bold text-foreground">Recovery Link Missing or Expired</h1>
             <p className="text-xs text-muted-foreground">
-              {linkError ?? "Open this page directly from your password reset email, or request a new single-use recovery link."}
+              {linkError ?? "Open this page from your password reset link, or sign in to change your password in Profile."}
             </p>
             <Button asChild className="mt-2 w-full">
-              <Link to="/forgot-password">Request New Reset Link</Link>
+              <Link to="/forgot-password">Account Recovery</Link>
             </Button>
           </div>
         ) : done ? (
@@ -188,9 +149,7 @@ function ResetPasswordPage() {
         ) : (
           <>
             <h1 className="mt-6 text-2xl font-bold tracking-tight text-foreground">Set New Password</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Choose a strong new password for your ProctoAI account.
-            </p>
+            <p className="mt-1 text-sm text-muted-foreground">Choose a strong new password for your ProctoAI account.</p>
             <form onSubmit={handleSubmit} className="mt-6 space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="rp-pass">New Password</Label>

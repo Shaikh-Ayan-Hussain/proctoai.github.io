@@ -8,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { validatePasswordPolicy } from "@/lib/proctoai-domain";
 import { adminCreateUser, adminUpdateUserRole } from "@/lib/proctoring.functions";
+import type { StaffWorkspaceData } from "@/lib/teacher-queries";
 import { toast } from "sonner";
 import { AdminUserActions } from "@/components/admin-user-actions";
 
@@ -46,24 +47,17 @@ function AdminTeachersPage() {
   const { data, isPending, error } = useQuery({
     queryKey: ["admin", "teachers-list"],
     queryFn: async () => {
-      const [profilesRes, rolesRes, coursesRes] = await Promise.all([
-        supabase.from("profiles").select("*").order("created_at", { ascending: false }),
-        supabase.from("user_roles").select("user_id, role"),
-        supabase.from("courses").select("id, teacher_id"),
-      ]);
-      if (profilesRes.error) throw new Error(formatFriendlyError(profilesRes.error));
-      if (rolesRes.error) throw new Error(formatFriendlyError(rolesRes.error));
-      if (coursesRes.error) throw new Error(formatFriendlyError(coursesRes.error));
-      const profiles = profilesRes.data ?? [];
-      const roles = rolesRes.data ?? [];
-      const courses = coursesRes.data ?? [];
+      const ws = await apiClient.get<StaffWorkspaceData>("/api/staff/workspace");
       const roleFor = (id: string) => {
-        const held = roles.filter((r) => r.user_id === id).map((r) => r.role);
+        const held = ws.userRoles.filter((r) => r.user_id === id).map((r) => r.role);
         return held.includes("admin") ? "admin" : held.includes("teacher") ? "teacher" : "student";
       };
+      const sortedProfiles = [...ws.profiles].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      );
       return {
-        teachers: profiles.filter((p) => roleFor(p.id) === "teacher"),
-        courses,
+        teachers: sortedProfiles.filter((p) => roleFor(p.id) === "teacher"),
+        courses: ws.courses,
       };
     },
   });

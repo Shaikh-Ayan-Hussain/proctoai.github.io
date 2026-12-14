@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { User } from "@supabase/supabase-js";
 import {
   formatAuthEmailError,
   getPasswordRequirements,
@@ -9,6 +8,7 @@ import {
   normalizeEmail,
   parseAuthCallbackUrl,
   toVerificationOtpType,
+  type UserLike,
 } from "@/lib/auth-email-helpers";
 
 describe("auth email callback and verification helpers", () => {
@@ -35,7 +35,9 @@ describe("auth email callback and verification helpers", () => {
     expect(expired.error).toBe("access_denied");
     expect(expired.errorCode).toBe("otp_expired");
     expect(expired.errorDescription).toBe("Email link is invalid or has expired");
-    expect(formatAuthEmailError(expired.errorDescription ?? "")).toContain("invalid or has expired");
+    expect(formatAuthEmailError(expired.errorDescription ?? "")).toContain(
+      "invalid or has expired",
+    );
   });
 
   it("formats rate-limit and cooldown errors clearly", () => {
@@ -49,8 +51,8 @@ describe("auth email callback and verification helpers", () => {
     expect(isEmailNotConfirmedError("Email not confirmed")).toBe(true);
     expect(isEmailNotConfirmedError("Invalid login credentials")).toBe(false);
 
-    const duplicateUser = { id: "u1", identities: [] } as unknown as User;
-    const freshUser = { id: "u2", identities: [{ id: "id-1" }] } as unknown as User;
+    const duplicateUser: UserLike = { id: "u1", identities: [] };
+    const freshUser: UserLike = { id: "u2", identities: [{ id: "id-1" }] };
     expect(isAlreadyRegisteredSignup(duplicateUser, false)).toBe(true);
     expect(isAlreadyRegisteredSignup(duplicateUser, true)).toBe(false);
     expect(isAlreadyRegisteredSignup(freshUser, false)).toBe(false);

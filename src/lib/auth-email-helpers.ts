@@ -1,4 +1,9 @@
-import type { EmailOtpType, User } from "@supabase/supabase-js";
+export type EmailOtpType = "signup" | "email" | "email_change" | "recovery";
+
+export interface UserLike {
+  id: string;
+  identities?: Array<{ id?: string }> | null;
+}
 
 export interface ParsedAuthCallback {
   code: string | null;
@@ -60,7 +65,7 @@ export function isEmailNotConfirmedError(message: string): boolean {
   return lower.includes("email not confirmed") || lower.includes("email_not_confirmed");
 }
 
-export function isAlreadyRegisteredSignup(user: User | null | undefined, hasSession: boolean): boolean {
+export function isAlreadyRegisteredSignup(user: UserLike | null | undefined, hasSession: boolean): boolean {
   return Boolean(user && !hasSession && Array.isArray(user.identities) && user.identities.length === 0);
 }
 

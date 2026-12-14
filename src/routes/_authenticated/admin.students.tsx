@@ -10,10 +10,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { validatePasswordPolicy } from "@/lib/proctoai-domain";
 import { adminBulkImportUsers, adminCreateUser, adminUpdateUserRole } from "@/lib/proctoring.functions";
+import type { StaffWorkspaceData } from "@/lib/teacher-queries";
 import { toast } from "sonner";
 import { AdminUserActions } from "@/components/admin-user-actions";
 
@@ -54,19 +55,14 @@ function AdminStudentsPage() {
   const { data, isPending, error } = useQuery({
     queryKey: ["admin", "users-list"],
     queryFn: async () => {
-      const [profilesRes, rolesRes] = await Promise.all([
-        supabase.from("profiles").select("*").order("created_at", { ascending: false }),
-        supabase.from("user_roles").select("user_id, role"),
-      ]);
-      if (profilesRes.error) throw new Error(formatFriendlyError(profilesRes.error));
-      if (rolesRes.error) throw new Error(formatFriendlyError(rolesRes.error));
-      const profiles = profilesRes.data ?? [];
-      const roles = rolesRes.data ?? [];
-      return profiles.map((p) => {
-        const held = roles.filter((r) => r.user_id === p.id).map((r) => r.role);
-        const role = held.includes("admin") ? "admin" : held.includes("teacher") ? "teacher" : "student";
-        return { ...p, role };
-      });
+      const ws = await apiClient.get<StaffWorkspaceData>("/api/staff/workspace");
+      return [...ws.profiles]
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+        .map((p) => {
+          const held = ws.userRoles.filter((r) => r.user_id === p.id).map((r) => r.role);
+          const role = held.includes("admin") ? "admin" : held.includes("teacher") ? "teacher" : "student";
+          return { ...p, role };
+        });
     },
   });
 

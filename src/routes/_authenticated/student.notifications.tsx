@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck } from "lucide-react";
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { studentDashboardQuery } from "@/lib/student-queries";
 import { useAuthProfile } from "@/routes/_authenticated/route";
@@ -38,17 +38,13 @@ function StudentNotificationsPage() {
   });
 
   async function markAllRead() {
-    const { error } = await supabase
-      .from("notifications")
-      .update({ read_at: new Date().toISOString() })
-      .eq("user_id", profile.id)
-      .is("read_at", null);
-    if (error) {
-      toast.error(formatFriendlyError(error, "Could not update notifications."));
-      return;
+    try {
+      await apiClient.post("/api/student/notifications/read", {});
+      await queryClient.invalidateQueries({ queryKey: ["student", "dashboard", profile.id] });
+      toast.success("All notifications marked as read.");
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not update notifications."));
     }
-    queryClient.invalidateQueries({ queryKey: ["student", "dashboard", profile.id] });
-    toast.success("All notifications marked as read.");
   }
 
   return (

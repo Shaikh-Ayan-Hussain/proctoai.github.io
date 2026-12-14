@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { supabase } from "@/integrations/supabase/client";
+import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { staffWorkspaceQuery } from "@/lib/teacher-queries";
 import { useAuthProfile } from "@/routes/_authenticated/route";
@@ -58,12 +58,16 @@ export function StaffQuestionBank() {
     }
     setSaving(true);
     try {
-      const { error } = await supabase.rpc("save_staff_question", { _question: {
-        ...(editingId ? { id: editingId } : {}), course_id: cid, question_type: qType,
-        question_text: qText.trim(), topic: topic.trim(), difficulty, marks,
+      await apiClient.post("/api/staff/questions", {
+        ...(editingId ? { id: editingId } : {}),
+        course_id: cid,
+        question_type: qType,
+        question_text: qText.trim(),
+        topic: topic.trim(),
+        difficulty,
+        marks,
         options: finalOptions.map((text, idx) => ({ option_text: text, is_correct: idx === correctIdx })),
-      } });
-      if (error) { toast.error(formatFriendlyError(error, "Could not save this question.")); return; }
+      });
       toast.success(editingId ? "Question updated." : "Question added.");
       setEditingId(null);
       setQText("");
@@ -71,7 +75,7 @@ export function StaffQuestionBank() {
       setOptions(["", "", "", ""]);
       setCorrectIdx(0);
       setOpen(false);
-      queryClient.invalidateQueries({ queryKey: ["staff"] });
+      await queryClient.invalidateQueries({ queryKey: ["staff"] });
     } catch (err) {
       toast.error(formatFriendlyError(err, "Could not save this question."));
     } finally {
@@ -83,14 +87,12 @@ export function StaffQuestionBank() {
     if (!deleteTargetId) return;
     setDeleting(true);
     try {
-      const { error } = await supabase.from("questions").delete().eq("id", deleteTargetId);
-      if (error) {
-        toast.error(error.code === "23503" ? "This question is already used in an exam. Remove it from the exam first." : formatFriendlyError(error, "Could not delete this question."));
-        return;
-      }
+      await apiClient.delete(`/api/staff/questions/${deleteTargetId}`);
       toast.success("Question deleted.");
       setDeleteTargetId(null);
-      queryClient.invalidateQueries({ queryKey: ["staff"] });
+      await queryClient.invalidateQueries({ queryKey: ["staff"] });
+    } catch (err) {
+      toast.error(formatFriendlyError(err, "Could not delete this question."));
     } finally {
       setDeleting(false);
     }
