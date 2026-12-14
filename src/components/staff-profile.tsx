@@ -69,12 +69,20 @@ export function StaffProfile() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="text-2xl font-bold">{profile.role === "admin" ? "Admin" : "Teacher"} Profile</h1>
+      <h1 className="text-2xl font-bold">
+        {profile.role === "admin" ? "Admin" : "Teacher"} Profile
+      </h1>
       <form onSubmit={save} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1">
             <Label htmlFor="staff-name">Full Name</Label>
-            <Input id="staff-name" required minLength={2} value={name} onChange={(e) => setName(e.target.value)} />
+            <Input
+              id="staff-name"
+              required
+              minLength={2}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
           </div>
           <div className="space-y-1">
             <Label>ID Number</Label>
@@ -86,7 +94,11 @@ export function StaffProfile() {
           </div>
           <div className="space-y-1">
             <Label htmlFor="staff-department">Department</Label>
-            <Input id="staff-department" value={department} onChange={(e) => setDepartment(e.target.value)} />
+            <Input
+              id="staff-department"
+              value={department}
+              onChange={(e) => setDepartment(e.target.value)}
+            />
           </div>
           <div className="space-y-1">
             <Label htmlFor="staff-phone">Phone</Label>
@@ -98,10 +110,13 @@ export function StaffProfile() {
         </Button>
       </form>
       <form onSubmit={change} className="space-y-4 border-t border-border pt-6">
-        <h2 className="text-lg font-semibold">{profile.hasPassword ? "Change Password" : "Set Account Password"}</h2>
+        <h2 className="text-lg font-semibold">
+          {profile.hasPassword ? "Change Password" : "Set Account Password"}
+        </h2>
         {!profile.hasPassword && (
           <p className="text-xs text-muted-foreground">
-            You signed in with Google. Set a password below if you would also like to sign in with email and password.
+            You signed in with Google. Set a password below if you would also like to sign in with
+            email and password.
           </p>
         )}
         {profile.hasPassword && (

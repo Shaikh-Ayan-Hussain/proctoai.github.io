@@ -4,7 +4,12 @@ import { format } from "date-fns";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api-client";
-import { formatAuditAction, formatAuditDetails, formatAuditTarget, formatFriendlyError } from "@/lib/friendly-errors";
+import {
+  formatAuditAction,
+  formatAuditDetails,
+  formatAuditTarget,
+  formatFriendlyError,
+} from "@/lib/friendly-errors";
 
 interface AuditLogRow {
   id: string;
@@ -20,7 +25,10 @@ export const Route = createFileRoute("/_authenticated/admin/audit")({
   head: () => ({
     meta: [
       { title: "Audit Logs — ProctoAI Admin" },
-      { name: "description", content: "History of important actions across user accounts, exams, results, and settings." },
+      {
+        name: "description",
+        content: "History of important actions across user accounts, exams, results, and settings.",
+      },
       { property: "og:title", content: "Audit Logs — ProctoAI Admin" },
       { property: "og:description", content: "Activity and security logs." },
       { property: "og:type", content: "website" },
@@ -32,7 +40,11 @@ export const Route = createFileRoute("/_authenticated/admin/audit")({
 
 function AdminAuditPage() {
   const [search, setSearch] = useState("");
-  const { data: logs, isPending, error } = useQuery({
+  const {
+    data: logs,
+    isPending,
+    error,
+  } = useQuery({
     queryKey: ["admin", "audit-logs"],
     queryFn: async () => apiClient.get<AuditLogRow[]>("/api/admin/audit-logs"),
   });
@@ -45,17 +57,24 @@ function AdminAuditPage() {
   });
 
   const filtered = rows.filter(({ log, actionLabel, targetLabel, detailsLabel }) =>
-    `${actionLabel} ${targetLabel} ${detailsLabel} ${log.action}`.toLowerCase().includes(search.toLowerCase()),
+    `${actionLabel} ${targetLabel} ${detailsLabel} ${log.action}`
+      .toLowerCase()
+      .includes(search.toLowerCase()),
   );
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Audit Logs</h1>
-        <p className="text-sm text-muted-foreground">A clear record of account changes, grading, reviews, and system updates.</p>
+        <p className="text-sm text-muted-foreground">
+          A clear record of account changes, grading, reviews, and system updates.
+        </p>
       </div>
       {error && (
-        <div role="alert" className="rounded-lg border border-destructive/30 bg-danger-soft px-4 py-3 text-sm text-destructive">
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-danger-soft px-4 py-3 text-sm text-destructive"
+        >
           {formatFriendlyError(error, "Could not load audit logs.")}
         </div>
       )}

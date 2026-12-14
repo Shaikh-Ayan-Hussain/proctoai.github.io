@@ -11,7 +11,10 @@ export const Route = createFileRoute("/_authenticated/student/completed")({
   head: () => ({
     meta: [
       { title: "Completed Exams — ProctoAI" },
-      { name: "description", content: "See the exams you have finished and whether grades are ready." },
+      {
+        name: "description",
+        content: "See the exams you have finished and whether grades are ready.",
+      },
       { property: "og:title", content: "Completed Exams — ProctoAI" },
       { property: "og:description", content: "Completed exam list." },
       { property: "og:type", content: "website" },
@@ -25,14 +28,18 @@ function CompletedExamsPage() {
   const profile = useAuthProfile();
   const { data } = useQuery(studentDashboardQuery(profile.id));
   const completed = (data?.history ?? []).filter(
-    (h) => h.status !== "NotStarted" && (Boolean(h.submitted_at) || !["InProgress", "Flagged"].includes(h.status)),
+    (h) =>
+      h.status !== "NotStarted" &&
+      (Boolean(h.submitted_at) || !["InProgress", "Flagged"].includes(h.status)),
   );
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Completed Exams</h1>
-        <p className="text-sm text-muted-foreground">Exams you have finished and their grading status.</p>
+        <p className="text-sm text-muted-foreground">
+          Exams you have finished and their grading status.
+        </p>
       </div>
       <div className="procto-card overflow-x-auto">
         <table className="w-full min-w-[640px] text-left text-sm">
@@ -62,9 +69,13 @@ function CompletedExamsPage() {
                 return (
                   <tr key={item.id}>
                     <td className="px-5 py-3.5 font-semibold">{item.exam?.title ?? "Exam"}</td>
-                    <td className="px-5 py-3.5 text-muted-foreground">{item.exam?.course?.course_name ?? "—"}</td>
+                    <td className="px-5 py-3.5 text-muted-foreground">
+                      {item.exam?.course?.course_name ?? "—"}
+                    </td>
                     <td className="px-5 py-3.5 text-muted-foreground tnum">
-                      {item.submitted_at ? format(new Date(item.submitted_at), "MMM d, yyyy h:mm a") : "—"}
+                      {item.submitted_at
+                        ? format(new Date(item.submitted_at), "MMM d, yyyy h:mm a")
+                        : "—"}
                     </td>
                     <td className="px-5 py-3.5">
                       <StatusPill status={displayStatus} />
@@ -75,7 +86,9 @@ function CompletedExamsPage() {
                           <Link to="/student/results">View Grade</Link>
                         </Button>
                       ) : (
-                        <span className="text-xs text-muted-foreground">Waiting for teacher grade</span>
+                        <span className="text-xs text-muted-foreground">
+                          Waiting for teacher grade
+                        </span>
                       )}
                     </td>
                   </tr>

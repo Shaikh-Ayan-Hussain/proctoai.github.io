@@ -65,8 +65,13 @@ export function isEmailNotConfirmedError(message: string): boolean {
   return lower.includes("email not confirmed") || lower.includes("email_not_confirmed");
 }
 
-export function isAlreadyRegisteredSignup(user: UserLike | null | undefined, hasSession: boolean): boolean {
-  return Boolean(user && !hasSession && Array.isArray(user.identities) && user.identities.length === 0);
+export function isAlreadyRegisteredSignup(
+  user: UserLike | null | undefined,
+  hasSession: boolean,
+): boolean {
+  return Boolean(
+    user && !hasSession && Array.isArray(user.identities) && user.identities.length === 0,
+  );
 }
 
 export function formatAuthEmailError(message: string): string {

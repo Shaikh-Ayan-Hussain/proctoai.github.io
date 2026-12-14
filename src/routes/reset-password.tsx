@@ -119,19 +119,25 @@ function ResetPasswordPage() {
       <div className="procto-card w-full max-w-md p-5 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <ProctoLogo subtitle="Password Reset" size="sm" />
-          <Link to="/login" className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary">
+          <Link
+            to="/login"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary"
+          >
             <ArrowLeft className="h-3.5 w-3.5" />
             Sign In
           </Link>
         </div>
         {checking ? (
-          <div className="mt-6 py-8 text-center text-sm text-muted-foreground">Checking reset link...</div>
+          <div className="mt-6 py-8 text-center text-sm text-muted-foreground">
+            Checking reset link...
+          </div>
         ) : !canShowForm ? (
           <div className="mt-6 space-y-3 rounded-xl border border-warning/30 bg-warning-soft p-5 text-center">
             <AlertTriangle className="mx-auto h-9 w-9 text-warning" />
             <h1 className="text-lg font-bold text-foreground">Recovery Link Missing or Expired</h1>
             <p className="text-xs text-muted-foreground">
-              {linkError ?? "Open this page from your password reset link, or sign in to change your password in Profile."}
+              {linkError ??
+                "Open this page from your password reset link, or sign in to change your password in Profile."}
             </p>
             <Button asChild className="mt-2 w-full">
               <Link to="/forgot-password">Account Recovery</Link>
@@ -141,22 +147,41 @@ function ResetPasswordPage() {
           <div className="mt-6 space-y-3 rounded-xl border border-success/30 bg-success-soft p-5 text-center">
             <CheckCircle2 className="mx-auto h-9 w-9 text-success" />
             <h1 className="text-lg font-bold text-foreground">Password Updated</h1>
-            <p className="text-xs text-muted-foreground">Your new password is saved. Redirecting you to sign in...</p>
+            <p className="text-xs text-muted-foreground">
+              Your new password is saved. Redirecting you to sign in...
+            </p>
             <Button asChild className="w-full">
               <Link to="/login">Sign In Now</Link>
             </Button>
           </div>
         ) : (
           <>
-            <h1 className="mt-6 text-2xl font-bold tracking-tight text-foreground">Set New Password</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Choose a strong new password for your ProctoAI account.</p>
+            <h1 className="mt-6 text-2xl font-bold tracking-tight text-foreground">
+              Set New Password
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Choose a strong new password for your ProctoAI account.
+            </p>
             <form onSubmit={handleSubmit} className="mt-6 space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="rp-pass">New Password</Label>
                 <div className="relative">
                   <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input id="rp-pass" type={showPass ? "text" : "password"} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className="pr-10 pl-9" required />
-                  <button type="button" onClick={() => setShowPass((v) => !v)} className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground" aria-label={showPass ? "Hide new password" : "Show new password"}>
+                  <Input
+                    id="rp-pass"
+                    type={showPass ? "text" : "password"}
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="pr-10 pl-9"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPass((v) => !v)}
+                    className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    aria-label={showPass ? "Hide new password" : "Show new password"}
+                  >
                     {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
@@ -164,19 +189,52 @@ function ResetPasswordPage() {
               <div className="space-y-1.5">
                 <Label htmlFor="rp-confirm">Confirm New Password</Label>
                 <div className="relative">
-                  <Input id="rp-confirm" type={showConfirm ? "text" : "password"} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className="pr-10" required />
-                  <button type="button" onClick={() => setShowConfirm((v) => !v)} className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground" aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}>
+                  <Input
+                    id="rp-confirm"
+                    type={showConfirm ? "text" : "password"}
+                    autoComplete="new-password"
+                    value={confirm}
+                    onChange={(e) => setConfirm(e.target.value)}
+                    className="pr-10"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirm((v) => !v)}
+                    className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
+                  >
                     {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-muted/60 p-3 text-[11px]">
-                <span className={reqs.minLength ? "font-medium text-success" : "text-muted-foreground"}>• 8+ characters</span>
-                <span className={reqs.hasLetter ? "font-medium text-success" : "text-muted-foreground"}>• At least 1 letter</span>
-                <span className={reqs.hasNumber ? "font-medium text-success" : "text-muted-foreground"}>• At least 1 number</span>
-                <span className={reqs.matches ? "font-medium text-success" : "text-muted-foreground"}>• Passwords match</span>
+                <span
+                  className={reqs.minLength ? "font-medium text-success" : "text-muted-foreground"}
+                >
+                  • 8+ characters
+                </span>
+                <span
+                  className={reqs.hasLetter ? "font-medium text-success" : "text-muted-foreground"}
+                >
+                  • At least 1 letter
+                </span>
+                <span
+                  className={reqs.hasNumber ? "font-medium text-success" : "text-muted-foreground"}
+                >
+                  • At least 1 number
+                </span>
+                <span
+                  className={reqs.matches ? "font-medium text-success" : "text-muted-foreground"}
+                >
+                  • Passwords match
+                </span>
               </div>
-              {err && <div className="rounded-lg border border-destructive/30 bg-danger-soft px-3 py-2 text-xs text-destructive">{err}</div>}
+              {err && (
+                <div className="rounded-lg border border-destructive/30 bg-danger-soft px-3 py-2 text-xs text-destructive">
+                  {err}
+                </div>
+              )}
               <Button type="submit" className="w-full" disabled={loading}>
                 {loading ? "Updating..." : "Update Password"}
               </Button>

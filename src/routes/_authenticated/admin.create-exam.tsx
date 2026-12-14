@@ -25,7 +25,8 @@ function AdminCreateExamNoticePage() {
         <Lock className="mx-auto h-10 w-10 text-primary" />
         <h1 className="text-xl font-bold">Only Teachers Can Create Exams</h1>
         <p className="text-sm text-muted-foreground">
-          Exam creation is disabled for admin accounts. Use Overall Results to review student grades across all courses.
+          Exam creation is disabled for admin accounts. Use Overall Results to review student grades
+          across all courses.
         </p>
         <Button asChild>
           <Link to="/admin/results">

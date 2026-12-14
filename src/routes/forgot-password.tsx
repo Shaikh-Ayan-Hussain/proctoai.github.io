@@ -20,7 +20,10 @@ export const Route = createFileRoute("/forgot-password")({
   head: () => ({
     meta: [
       { title: "Forgot Password — ProctoAI" },
-      { name: "description", content: "Request a password reset email or recover access to your ProctoAI account." },
+      {
+        name: "description",
+        content: "Request a password reset email or recover access to your ProctoAI account.",
+      },
       { property: "og:title", content: "Forgot Password — ProctoAI" },
       { property: "og:description", content: "Recover your ProctoAI account password." },
       { property: "og:type", content: "website" },
@@ -64,7 +67,10 @@ function ForgotPasswordPage() {
       <div className="procto-card w-full max-w-md p-5 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <ProctoLogo subtitle="Account Recovery" size="sm" />
-          <Link to="/" className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary"
+          >
             <ArrowLeft className="h-3.5 w-3.5" />
             Home
           </Link>
@@ -74,9 +80,10 @@ function ForgotPasswordPage() {
             <CheckCircle2 className="mx-auto h-9 w-9 text-success" />
             <h1 className="text-lg font-bold text-foreground">Recovery Options</h1>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              If <span className="font-semibold text-foreground break-all">{email}</span> is linked to Google Sign-In,
-              you can sign in directly with Google on the Login page. If your account uses an email password created by
-              your school administrator, please ask your Admin to help update your access.
+              If <span className="font-semibold text-foreground break-all">{email}</span> is linked
+              to Google Sign-In, you can sign in directly with Google on the Login page. If your
+              account uses an email password created by your school administrator, please ask your
+              Admin to help update your access.
             </p>
             <div className="flex flex-col gap-2 pt-1">
               <Button asChild className="w-full">
@@ -86,7 +93,9 @@ function ForgotPasswordPage() {
           </div>
         ) : (
           <>
-            <h1 className="mt-6 text-2xl font-bold tracking-tight text-foreground">Forgot Password</h1>
+            <h1 className="mt-6 text-2xl font-bold tracking-tight text-foreground">
+              Forgot Password
+            </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Enter your account email address to check recovery options or sign in with Google.
             </p>
@@ -107,13 +116,20 @@ function ForgotPasswordPage() {
                   />
                 </div>
               </div>
-              {err && <div className="rounded-lg border border-destructive/30 bg-danger-soft px-3 py-2 text-xs text-destructive">{err}</div>}
+              {err && (
+                <div className="rounded-lg border border-destructive/30 bg-danger-soft px-3 py-2 text-xs text-destructive">
+                  {err}
+                </div>
+              )}
               <Button type="submit" className="w-full" disabled={loading}>
                 {loading ? "Checking..." : "Check Recovery Options"}
               </Button>
             </form>
             <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4 text-xs">
-              <Link to="/login" className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline">
+              <Link
+                to="/login"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+              >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 Back to Login
               </Link>

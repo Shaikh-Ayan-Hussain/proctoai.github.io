@@ -4,7 +4,10 @@ export const Route = createFileRoute("/_authenticated/teacher/create-exam")({
   head: () => ({
     meta: [
       { title: "Create Examination — ProctoAI" },
-      { name: "description", content: "Create, configure, map questions, and publish a proctored online exam." },
+      {
+        name: "description",
+        content: "Create, configure, map questions, and publish a proctored online exam.",
+      },
       { property: "og:title", content: "Create Examination — ProctoAI" },
       { property: "og:description", content: "Exam builder and scheduler." },
       { property: "og:type", content: "website" },
@@ -13,4 +16,3 @@ export const Route = createFileRoute("/_authenticated/teacher/create-exam")({
   }),
   component: StaffExamBuilder,
 });
-

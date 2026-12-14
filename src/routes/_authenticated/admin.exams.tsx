@@ -23,7 +23,8 @@ function AdminExamsNoticePage() {
         <Lock className="mx-auto h-10 w-10 text-primary" />
         <h1 className="text-xl font-bold">Exams Are Managed by Teachers</h1>
         <p className="text-sm text-muted-foreground">
-          Admins do not create or edit exams. You can view all overall student scores and results from the Overall Results page.
+          Admins do not create or edit exams. You can view all overall student scores and results
+          from the Overall Results page.
         </p>
         <Button asChild>
           <Link to="/admin/results">

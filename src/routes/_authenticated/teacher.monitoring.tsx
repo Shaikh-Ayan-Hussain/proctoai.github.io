@@ -8,7 +8,10 @@ export const Route = createFileRoute("/_authenticated/teacher/monitoring")({
   head: () => ({
     meta: [
       { title: "Live Monitoring — ProctoAI" },
-      { name: "description", content: "Monitor active student exam sessions, camera status, connectivity, and alerts." },
+      {
+        name: "description",
+        content: "Monitor active student exam sessions, camera status, connectivity, and alerts.",
+      },
       { property: "og:title", content: "Live Monitoring — ProctoAI" },
       { property: "og:description", content: "Teacher live proctoring dashboard." },
       { property: "og:type", content: "website" },
@@ -26,7 +29,9 @@ function TeacherMonitoringPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Live Monitoring</h1>
-        <p className="text-sm text-muted-foreground">Watch active exam sessions, camera status, and student activity.</p>
+        <p className="text-sm text-muted-foreground">
+          Watch active exam sessions, camera status, and student activity.
+        </p>
       </div>
       <ProctoringCockpit
         mode="live"

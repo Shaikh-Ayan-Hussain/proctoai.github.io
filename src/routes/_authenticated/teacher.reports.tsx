@@ -11,7 +11,10 @@ export const Route = createFileRoute("/_authenticated/teacher/reports")({
   head: () => ({
     meta: [
       { title: "Exam Reports — ProctoAI" },
-      { name: "description", content: "See class averages, pass rates, and download student reports." },
+      {
+        name: "description",
+        content: "See class averages, pass rates, and download student reports.",
+      },
       { property: "og:title", content: "Exam Reports — ProctoAI" },
       { property: "og:description", content: "Teacher exam reports." },
       { property: "og:type", content: "website" },
@@ -35,12 +38,25 @@ function TeacherReportsPage() {
   const median = Math.round(summary.median);
   const highest = scores.length ? (scores[scores.length - 1] ?? 0) : 0;
   const lowest = scores.length ? (scores[0] ?? 0) : 0;
-  const passRate = results.length ? Math.round((results.filter((r) => r.passed).length / results.length) * 100) : 0;
+  const passRate = results.length
+    ? Math.round((results.filter((r) => r.passed).length / results.length) * 100)
+    : 0;
 
   function exportCsv() {
     const examMap = new Map(exams.map((e) => [e.id, e.title]));
     const resMap = new Map(results.map((r) => [r.attempt_id, r]));
-    const header = ["Student Name", "Student ID", "Exam", "Status", "Marks", "Total", "Percentage", "Grade", "Risk Score", "Risk Level"];
+    const header = [
+      "Student Name",
+      "Student ID",
+      "Exam",
+      "Status",
+      "Marks",
+      "Total",
+      "Percentage",
+      "Grade",
+      "Risk Score",
+      "Risk Level",
+    ];
     const lines = [
       header.join(","),
       ...attempts.map((a) => {
@@ -78,7 +94,9 @@ function TeacherReportsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Reports & Class Summary</h1>
-          <p className="text-sm text-muted-foreground">View class averages, pass rates, and download student exam reports.</p>
+          <p className="text-sm text-muted-foreground">
+            View class averages, pass rates, and download student exam reports.
+          </p>
         </div>
         <Button onClick={exportCsv}>
           <Download className="mr-1.5 h-4 w-4" />
@@ -104,7 +122,8 @@ function TeacherReportsPage() {
       <div className="procto-card p-6">
         <h2 className="text-base font-semibold">Alerts Overview</h2>
         <p className="mt-1 text-xs text-muted-foreground">
-          Total alerts: {events.length} • Flagged sessions: {attempts.filter((a) => a.is_flagged).length} • Total attempts: {attempts.length}
+          Total alerts: {events.length} • Flagged sessions:{" "}
+          {attempts.filter((a) => a.is_flagged).length} • Total attempts: {attempts.length}
         </p>
       </div>
       <section className="space-y-3 border-t border-border pt-6">
@@ -119,9 +138,13 @@ function TeacherReportsPage() {
               forStudent: false,
             });
             return (
-              <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-border py-3 text-sm">
+              <div
+                key={a.id}
+                className="flex flex-wrap items-center justify-between gap-3 border-b border-border py-3 text-sm"
+              >
                 <span>
-                  {a.student?.full_name ?? "Student"} · {exams.find((ex) => ex.id === a.exam_id)?.title ?? "Exam"} · {displayStatus}
+                  {a.student?.full_name ?? "Student"} ·{" "}
+                  {exams.find((ex) => ex.id === a.exam_id)?.title ?? "Exam"} · {displayStatus}
                 </span>
                 <Button
                   size="sm"

@@ -20,7 +20,10 @@ export const Route = createFileRoute("/_authenticated/admin/teachers")({
   head: () => ({
     meta: [
       { title: "Teacher Management — ProctoAI Admin" },
-      { name: "description", content: "Add and manage teacher accounts and their assigned courses." },
+      {
+        name: "description",
+        content: "Add and manage teacher accounts and their assigned courses.",
+      },
       { property: "og:title", content: "Teacher Management — ProctoAI Admin" },
       { property: "og:description", content: "Manage teacher accounts." },
       { property: "og:type", content: "website" },
@@ -75,7 +78,9 @@ function AdminTeachersPage() {
     }
     setBusy(true);
     try {
-      await createUserFn({ data: { fullName, email, password, role: "teacher", userCode, department } });
+      await createUserFn({
+        data: { fullName, email, password, role: "teacher", userCode, department },
+      });
       toast.success("Teacher account created successfully.");
       setOpen(false);
       setFullName("");
@@ -109,20 +114,38 @@ function AdminTeachersPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Teacher Management</h1>
-          <p className="text-sm text-muted-foreground">Add teacher accounts and manage their status.</p>
+          <p className="text-sm text-muted-foreground">
+            Add teacher accounts and manage their status.
+          </p>
         </div>
-        <Button onClick={() => { setPassword(""); setConfirmPassword(""); setOpen(true); }}>
-          <Plus className="mr-1.5 h-4 w-4" />Add Teacher
+        <Button
+          onClick={() => {
+            setPassword("");
+            setConfirmPassword("");
+            setOpen(true);
+          }}
+        >
+          <Plus className="mr-1.5 h-4 w-4" />
+          Add Teacher
         </Button>
       </div>
 
       {error && (
-        <div role="alert" className="rounded-lg border border-destructive/30 bg-danger-soft px-4 py-3 text-sm text-destructive">
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-danger-soft px-4 py-3 text-sm text-destructive"
+        >
           {formatFriendlyError(error, "Could not load teacher list.")}
         </div>
       )}
 
-      <Input aria-label="Search teachers" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search teachers by name, email, ID, or department..." className="max-w-md" />
+      <Input
+        aria-label="Search teachers"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="Search teachers by name, email, ID, or department..."
+        className="max-w-md"
+      />
       <div className="procto-card overflow-x-auto">
         <table className="w-full min-w-[700px] text-left text-sm">
           <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground uppercase">
@@ -138,28 +161,50 @@ function AdminTeachersPage() {
           </thead>
           <tbody className="divide-y divide-border">
             {isPending ? (
-              <tr><td colSpan={7} className="px-5 py-10 text-center text-muted-foreground">Loading teachers...</td></tr>
+              <tr>
+                <td colSpan={7} className="px-5 py-10 text-center text-muted-foreground">
+                  Loading teachers...
+                </td>
+              </tr>
             ) : (data?.teachers ?? []).length === 0 ? (
-              <tr><td colSpan={7} className="px-5 py-10 text-center text-muted-foreground">No teacher accounts yet.</td></tr>
+              <tr>
+                <td colSpan={7} className="px-5 py-10 text-center text-muted-foreground">
+                  No teacher accounts yet.
+                </td>
+              </tr>
             ) : (
-              (data?.teachers ?? []).filter((t) => `${t.full_name} ${t.email} ${t.user_code} ${t.department}`.toLowerCase().includes(search.toLowerCase())).map((t) => (
-                <tr key={t.id}>
-                  <td className="px-5 py-3.5 font-mono text-xs">{t.user_code || "—"}</td>
-                  <td className="px-5 py-3.5 font-semibold">{t.full_name}</td>
-                  <td className="px-5 py-3.5 text-muted-foreground">{t.email}</td>
-                  <td className="px-5 py-3.5 text-muted-foreground">{t.department || "—"}</td>
-                  <td className="px-5 py-3.5 tnum">{(data?.courses ?? []).filter((c) => c.teacher_id === t.id).length}</td>
-                  <td className="px-5 py-3.5"><StatusPill status={t.status === "active" ? "Active" : "Inactive"} /></td>
-                  <td className="px-5 py-3.5 text-right">
-                    <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-                      <AdminUserActions user={t} currentRole="teacher" />
-                      <Button size="sm" variant="outline" onClick={() => void toggleStatus(t.id, t.status)}>
-                        {t.status === "active" ? "Deactivate" : "Activate"}
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))
+              (data?.teachers ?? [])
+                .filter((t) =>
+                  `${t.full_name} ${t.email} ${t.user_code} ${t.department}`
+                    .toLowerCase()
+                    .includes(search.toLowerCase()),
+                )
+                .map((t) => (
+                  <tr key={t.id}>
+                    <td className="px-5 py-3.5 font-mono text-xs">{t.user_code || "—"}</td>
+                    <td className="px-5 py-3.5 font-semibold">{t.full_name}</td>
+                    <td className="px-5 py-3.5 text-muted-foreground">{t.email}</td>
+                    <td className="px-5 py-3.5 text-muted-foreground">{t.department || "—"}</td>
+                    <td className="px-5 py-3.5 tnum">
+                      {(data?.courses ?? []).filter((c) => c.teacher_id === t.id).length}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <StatusPill status={t.status === "active" ? "Active" : "Inactive"} />
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                        <AdminUserActions user={t} currentRole="teacher" />
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void toggleStatus(t.id, t.status)}
+                        >
+                          {t.status === "active" ? "Deactivate" : "Activate"}
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
             )}
           </tbody>
         </table>
@@ -167,14 +212,42 @@ function AdminTeachersPage() {
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Add Teacher Account</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Add Teacher Account</DialogTitle>
+          </DialogHeader>
           <form onSubmit={handleAdd} className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1"><Label>Full Name</Label><Input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Dr. Sarah Williams" required /></div>
-              <div className="space-y-1"><Label>Teacher ID</Label><Input value={userCode} onChange={(e) => setUserCode(e.target.value)} placeholder="TCH-204" /></div>
+              <div className="space-y-1">
+                <Label>Full Name</Label>
+                <Input
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Dr. Sarah Williams"
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Teacher ID</Label>
+                <Input
+                  value={userCode}
+                  onChange={(e) => setUserCode(e.target.value)}
+                  placeholder="TCH-204"
+                />
+              </div>
             </div>
-            <div className="space-y-1"><Label>Email</Label><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
-            <div className="space-y-1"><Label>Department</Label><Input value={department} onChange={(e) => setDepartment(e.target.value)} /></div>
+            <div className="space-y-1">
+              <Label>Email</Label>
+              <Input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Department</Label>
+              <Input value={department} onChange={(e) => setDepartment(e.target.value)} />
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label htmlFor="admin-teacher-password">Password</Label>
@@ -202,8 +275,12 @@ function AdminTeachersPage() {
               </div>
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={busy}>{busy ? "Creating..." : "Create Teacher"}</Button>
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy}>
+                {busy ? "Creating..." : "Create Teacher"}
+              </Button>
             </div>
           </form>
         </DialogContent>

@@ -12,7 +12,12 @@ export interface StudentExamItem {
   total_marks: number;
   pass_percentage: number;
   status: string;
-  course: { id: string; course_code: string; course_name: string; department: string | null } | null;
+  course: {
+    id: string;
+    course_code: string;
+    course_name: string;
+    department: string | null;
+  } | null;
   latestAttempt: {
     id: string;
     attempt_no: number;
@@ -28,7 +33,12 @@ export interface StudentExamItem {
 interface DashboardApiResponse {
   enrollments: Array<{
     course_id: string;
-    courses: { id: string; course_code: string; course_name: string; department: string | null } | null;
+    courses: {
+      id: string;
+      course_code: string;
+      course_name: string;
+      department: string | null;
+    } | null;
   }>;
   exams: Array<{
     id: string;
@@ -76,7 +86,13 @@ interface DashboardApiResponse {
     created_at: string;
   }>;
   retakeGrants: Array<{ id: string; exam_id: string; used_attempt_id: string | null }>;
-  decisions: Array<{ id: string; attempt_id: string; decision: string; notes: string | null; decided_at: string }>;
+  decisions: Array<{
+    id: string;
+    attempt_id: string;
+    decision: string;
+    notes: string | null;
+    decided_at: string;
+  }>;
   appeals: Array<{
     id: string;
     decision_id: string;
@@ -95,7 +111,10 @@ export function studentDashboardQuery(userId: string) {
     queryFn: async () => {
       const data = await apiClient.get<DashboardApiResponse>("/api/student/dashboard");
 
-      const courseMap = new Map<string, { id: string; course_code: string; course_name: string; department: string | null }>();
+      const courseMap = new Map<
+        string,
+        { id: string; course_code: string; course_name: string; department: string | null }
+      >();
       for (const e of data.enrollments ?? []) {
         if (e.courses) courseMap.set(e.courses.id, e.courses);
       }
@@ -114,7 +133,11 @@ export function studentDashboardQuery(userId: string) {
           const endMs = new Date(ex.end_time).getTime();
 
           let windowState: StudentExamItem["windowState"] = "upcoming";
-          if (latest && (latest.status === "InProgress" || (latest.status === "Flagged" && !latest.submitted_at))) {
+          if (
+            latest &&
+            (latest.status === "InProgress" ||
+              (latest.status === "Flagged" && !latest.submitted_at))
+          ) {
             windowState = "in_progress";
           } else if (latest && !hasRetakeGrant) {
             windowState = "completed";

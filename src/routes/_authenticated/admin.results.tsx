@@ -5,7 +5,13 @@ import { Download, Send } from "lucide-react";
 import { RiskBadge, StatusPill } from "@/components/proctoai-brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { getDisplayAttemptStatus } from "@/lib/proctoai-domain";
@@ -17,7 +23,10 @@ export const Route = createFileRoute("/_authenticated/admin/results")({
   head: () => ({
     meta: [
       { title: "Overall Results — ProctoAI Admin" },
-      { name: "description", content: "View all student exam scores, grades, and export overall results." },
+      {
+        name: "description",
+        content: "View all student exam scores, grades, and export overall results.",
+      },
       { property: "og:title", content: "Overall Results — ProctoAI Admin" },
       { property: "og:description", content: "Overall student exam results." },
       { property: "og:type", content: "website" },
@@ -64,7 +73,9 @@ function AdminResultsPage() {
 
   function exportCsv() {
     const rows = [
-      ["Student", "Student ID", "Exam", "Marks", "Total", "Percentage", "Grade", "Status"].join(","),
+      ["Student", "Student ID", "Exam", "Marks", "Total", "Percentage", "Grade", "Status"].join(
+        ",",
+      ),
       ...filtered.map((a) => {
         const r = resMap.get(a.id);
         const displayStatus = getDisplayAttemptStatus(a.status, {
@@ -98,7 +109,9 @@ function AdminResultsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Overall Results</h1>
-          <p className="text-sm text-muted-foreground">View all student exam scores, check grading status, and download reports.</p>
+          <p className="text-sm text-muted-foreground">
+            View all student exam scores, check grading status, and download reports.
+          </p>
         </div>
         <Button onClick={exportCsv}>
           <Download className="mr-1.5 h-4 w-4" />
@@ -161,12 +174,18 @@ function AdminResultsPage() {
                     <td className="px-5 py-3.5 font-semibold">
                       {a.student?.full_name ?? "Student"}
                       {a.student?.user_code && (
-                        <div className="text-xs font-normal text-muted-foreground">{a.student.user_code}</div>
+                        <div className="text-xs font-normal text-muted-foreground">
+                          {a.student.user_code}
+                        </div>
                       )}
                     </td>
-                    <td className="px-5 py-3.5 text-muted-foreground">{examMap.get(a.exam_id) ?? "Exam"}</td>
+                    <td className="px-5 py-3.5 text-muted-foreground">
+                      {examMap.get(a.exam_id) ?? "Exam"}
+                    </td>
                     <td className="px-5 py-3.5 tnum">
-                      {r ? `${r.obtained_marks}/${r.total_marks} (${r.percentage}% • ${r.grade})` : "Waiting for grade"}
+                      {r
+                        ? `${r.obtained_marks}/${r.total_marks} (${r.percentage}% • ${r.grade})`
+                        : "Waiting for grade"}
                     </td>
                     <td className="px-5 py-3.5">
                       <RiskBadge level={a.risk_level} score={a.risk_score} />
@@ -182,7 +201,11 @@ function AdminResultsPage() {
                         </Button>
                       ) : (
                         <span className="text-xs text-muted-foreground">
-                          {a.status === "Published" ? "Published" : a.is_flagged ? "Needs review first" : "Not ready"}
+                          {a.status === "Published"
+                            ? "Published"
+                            : a.is_flagged
+                              ? "Needs review first"
+                              : "Not ready"}
                         </span>
                       )}
                     </td>

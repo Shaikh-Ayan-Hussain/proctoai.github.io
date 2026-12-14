@@ -87,11 +87,11 @@
 :root {
   --radius: 0.625rem;
   --background: oklch(0.985 0.005 264.5);
-  --foreground: oklch(0.255 0.04 260.0);
+  --foreground: oklch(0.255 0.04 260);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.255 0.04 260.0);
+  --card-foreground: oklch(0.255 0.04 260);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.255 0.04 260.0);
+  --popover-foreground: oklch(0.255 0.04 260);
   --primary: oklch(0.546 0.232 262.88);
   --primary-foreground: oklch(0.99 0.003 255);
   --secondary: oklch(0.955 0.018 256.5);
@@ -122,15 +122,17 @@
   --chart-4: oklch(0.74 0.175 72);
   --chart-5: oklch(0.577 0.245 27.325);
   --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.255 0.04 260.0);
+  --sidebar-foreground: oklch(0.255 0.04 260);
   --sidebar-primary: oklch(0.546 0.232 262.88);
   --sidebar-primary-foreground: oklch(0.99 0.003 255);
   --sidebar-accent: oklch(0.962 0.022 256);
   --sidebar-accent-foreground: oklch(0.45 0.21 262);
   --sidebar-border: oklch(0.912 0.016 256.5);
   --sidebar-ring: oklch(0.546 0.232 262.88);
-  --shadow-card: 0 1px 3px oklch(0.208 0.042 265.755 / 0.05), 0 1px 2px oklch(0.208 0.042 265.755 / 0.03);
-  --shadow-elevated: 0 10px 30px -10px oklch(0.546 0.232 262.88 / 0.16), 0 4px 12px oklch(0.208 0.042 265.755 / 0.06);
+  --shadow-card:
+    0 1px 3px oklch(0.208 0.042 265.755 / 0.05), 0 1px 2px oklch(0.208 0.042 265.755 / 0.03);
+  --shadow-elevated:
+    0 10px 30px -10px oklch(0.546 0.232 262.88 / 0.16), 0 4px 12px oklch(0.208 0.042 265.755 / 0.06);
 }
 
 .dark {
@@ -194,24 +196,48 @@
 }
 
 @keyframes procto-float {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-6px); }
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
 }
 
 @keyframes procto-aurora {
-  0%, 100% { transform: translate(0px, 0px) scale(1); opacity: 0.45; }
-  50% { transform: translate(24px, -16px) scale(1.08); opacity: 0.65; }
+  0%,
+  100% {
+    transform: translate(0px, 0px) scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate(24px, -16px) scale(1.08);
+    opacity: 0.65;
+  }
 }
 
 @keyframes procto-gradient-shift {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
 }
 
 @keyframes procto-word-up {
-  from { opacity: 0; transform: translateY(16px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @utility procto-card {
@@ -228,7 +254,13 @@
 }
 
 @utility procto-gradient-text {
-  background-image: linear-gradient(95deg, var(--color-primary), oklch(0.62 0.2 248), oklch(0.64 0.17 220), var(--color-primary));
+  background-image: linear-gradient(
+    95deg,
+    var(--color-primary),
+    oklch(0.62 0.2 248),
+    oklch(0.64 0.17 220),
+    var(--color-primary)
+  );
   background-size: 240% 240%;
   background-clip: text;
   -webkit-background-clip: text;
@@ -237,12 +269,18 @@
 }
 
 @utility procto-hero-banner {
-  background-image: linear-gradient(120deg, oklch(0.47 0.23 262), var(--color-primary) 55%, oklch(0.58 0.21 255));
+  background-image: linear-gradient(
+    120deg,
+    oklch(0.47 0.23 262),
+    var(--color-primary) 55%,
+    oklch(0.58 0.21 255)
+  );
   color: var(--color-primary-foreground);
 }
 
 @utility procto-navy-band {
-  background-image: radial-gradient(circle at 20% 20%, oklch(0.32 0.12 262 / 0.55), transparent 55%),
+  background-image:
+    radial-gradient(circle at 20% 20%, oklch(0.32 0.12 262 / 0.55), transparent 55%),
     radial-gradient(circle at 85% 80%, oklch(0.45 0.18 250 / 0.35), transparent 55%),
     linear-gradient(180deg, var(--color-navy), oklch(0.16 0.042 265));
   color: var(--color-navy-foreground);

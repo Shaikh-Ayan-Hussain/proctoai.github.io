@@ -1,6 +1,12 @@
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, FilePlus2, Send, Trash2, Pencil } from "lucide-react";
@@ -23,7 +29,9 @@ export function StaffExamManager() {
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const exams = (data?.exams ?? []).filter(
-    (ex) => (!search || ex.title.toLowerCase().includes(search.toLowerCase())) && (status === "all" || ex.status === status),
+    (ex) =>
+      (!search || ex.title.toLowerCase().includes(search.toLowerCase())) &&
+      (status === "all" || ex.status === status),
   );
   const courseMap = new Map((data?.courses ?? []).map((c) => [c.id, c]));
   const attempts = data?.attempts ?? [];
@@ -68,7 +76,9 @@ export function StaffExamManager() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Manage Exams</h1>
-          <p className="text-sm text-muted-foreground">Create, publish, copy, or close your course exams.</p>
+          <p className="text-sm text-muted-foreground">
+            Create, publish, copy, or close your course exams.
+          </p>
         </div>
         <Button asChild>
           <Link to="/teacher/create-exam">
@@ -125,8 +135,12 @@ export function StaffExamManager() {
                 return (
                   <tr key={ex.id}>
                     <td className="px-5 py-3.5 font-semibold">{ex.title}</td>
-                    <td className="px-5 py-3.5 text-muted-foreground">{c ? `${c.course_code} — ${c.course_name}` : "—"}</td>
-                    <td className="px-5 py-3.5 text-xs text-muted-foreground tnum">{format(new Date(ex.start_time), "MMM d, h:mm a")}</td>
+                    <td className="px-5 py-3.5 text-muted-foreground">
+                      {c ? `${c.course_code} — ${c.course_name}` : "—"}
+                    </td>
+                    <td className="px-5 py-3.5 text-xs text-muted-foreground tnum">
+                      {format(new Date(ex.start_time), "MMM d, h:mm a")}
+                    </td>
                     <td className="px-5 py-3.5 text-xs tnum">
                       {ex.duration_minutes}m • {ex.total_marks} pts
                     </td>
@@ -137,12 +151,21 @@ export function StaffExamManager() {
                     <td className="px-5 py-3.5 text-right">
                       <div className="inline-flex items-center gap-1.5">
                         {attCount > 0 ? (
-                          <Button size="icon" variant="ghost" disabled aria-label="Edit exam locked after attempts">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            disabled
+                            aria-label="Edit exam locked after attempts"
+                          >
                             <Pencil className="h-4 w-4" />
                           </Button>
                         ) : (
                           <Button size="icon" variant="ghost" asChild>
-                            <Link to="/teacher/edit-exam" search={{ id: ex.id }} aria-label="Edit exam">
+                            <Link
+                              to="/teacher/edit-exam"
+                              search={{ id: ex.id }}
+                              aria-label="Edit exam"
+                            >
                               <Pencil className="h-4 w-4" />
                             </Link>
                           </Button>
@@ -153,7 +176,9 @@ export function StaffExamManager() {
                             variant="outline"
                             onClick={async () => {
                               try {
-                                await apiClient.post(`/api/staff/exams/${ex.id}/status`, { action: "close" });
+                                await apiClient.post(`/api/staff/exams/${ex.id}/status`, {
+                                  action: "close",
+                                });
                                 toast.success("Exam closed.");
                                 await queryClient.invalidateQueries({ queryKey: ["staff"] });
                               } catch (err) {
@@ -165,15 +190,29 @@ export function StaffExamManager() {
                           </Button>
                         )}
                         {ex.status === "draft" && (
-                          <Button size="sm" variant="outline" onClick={() => void handlePublish(ex.id)}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void handlePublish(ex.id)}
+                          >
                             <Send className="mr-1 h-3.5 w-3.5" />
                             Publish
                           </Button>
                         )}
-                        <Button size="icon" variant="ghost" aria-label="Copy exam" onClick={() => void handleDuplicate(ex)}>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Copy exam"
+                          onClick={() => void handleDuplicate(ex)}
+                        >
                           <Copy className="h-4 w-4" />
                         </Button>
-                        <Button size="icon" variant="ghost" aria-label="Delete exam" onClick={() => setDeleteTargetId(ex.id)}>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Delete exam"
+                          onClick={() => setDeleteTargetId(ex.id)}
+                        >
                           <Trash2 className="h-4 w-4 text-destructive" />
                         </Button>
                       </div>

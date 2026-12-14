@@ -11,7 +11,10 @@ export const Route = createFileRoute("/verify-email")({
       { title: "Account Ready — ProctoAI" },
       { name: "description", content: "Sign in to your ProctoAI account to access your portal." },
       { property: "og:title", content: "Account Ready — ProctoAI" },
-      { property: "og:description", content: "Access your ProctoAI student, teacher, or admin portal." },
+      {
+        property: "og:description",
+        content: "Access your ProctoAI student, teacher, or admin portal.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -45,7 +48,10 @@ function VerifyEmailPage() {
       <div className="procto-card w-full max-w-md p-5 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <ProctoLogo subtitle="Account Status" size="sm" />
-          <Link to="/login" className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary">
+          <Link
+            to="/login"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary"
+          >
             <ArrowLeft className="h-3.5 w-3.5" />
             Sign In
           </Link>
@@ -56,7 +62,10 @@ function VerifyEmailPage() {
           <h1 className="text-xl font-bold text-foreground">Account Ready</h1>
           <p className="text-sm text-muted-foreground">
             {user?.email ? (
-              <>You are signed in as <span className="font-semibold text-foreground break-all">{user.email}</span>.</>
+              <>
+                You are signed in as{" "}
+                <span className="font-semibold text-foreground break-all">{user.email}</span>.
+              </>
             ) : (
               "Accounts on ProctoAI are active right away. Sign in with your email and password or Google account."
             )}

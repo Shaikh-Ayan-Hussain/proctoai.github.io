@@ -4,7 +4,11 @@ export const Route = createFileRoute("/_authenticated/teacher/questions")({
   head: () => ({
     meta: [
       { title: "Question Bank — ProctoAI" },
-      { name: "description", content: "Create and organize MCQ, True/False, and Short Answer questions with server-side answer keys." },
+      {
+        name: "description",
+        content:
+          "Create and organize MCQ, True/False, and Short Answer questions with server-side answer keys.",
+      },
       { property: "og:title", content: "Question Bank — ProctoAI" },
       { property: "og:description", content: "Reusable examination question bank." },
       { property: "og:type", content: "website" },
@@ -13,4 +17,3 @@ export const Route = createFileRoute("/_authenticated/teacher/questions")({
   }),
   component: StaffQuestionBank,
 });
-

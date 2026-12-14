@@ -13,4 +13,3 @@ export const Route = createFileRoute("/_authenticated/teacher/profile")({
   }),
   component: StaffProfile,
 });
-

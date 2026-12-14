@@ -106,7 +106,10 @@ export function calculateRiskScore(
   const riskScore =
     aiSubScore === null
       ? Math.round(browserSubScore)
-      : Math.min(100, Math.round(config.browser_weight * browserSubScore + config.ai_weight * aiSubScore));
+      : Math.min(
+          100,
+          Math.round(config.browser_weight * browserSubScore + config.ai_weight * aiSubScore),
+        );
 
   const riskLevel: RiskLevel =
     riskScore <= config.low_max ? "low" : riskScore <= config.medium_max ? "medium" : "high";

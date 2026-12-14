@@ -14,7 +14,10 @@ export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
       { title: "Sign In — ProctoAI" },
-      { name: "description", content: "Sign in to your ProctoAI Student, Teacher, or Admin portal." },
+      {
+        name: "description",
+        content: "Sign in to your ProctoAI Student, Teacher, or Admin portal.",
+      },
       { property: "og:title", content: "Sign In — ProctoAI" },
       { property: "og:description", content: "Sign in to ProctoAI." },
       { property: "og:type", content: "website" },

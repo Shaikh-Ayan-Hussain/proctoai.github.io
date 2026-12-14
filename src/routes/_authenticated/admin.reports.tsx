@@ -16,9 +16,15 @@ export const Route = createFileRoute("/_authenticated/admin/reports")({
   head: () => ({
     meta: [
       { title: "Monitoring Reports — ProctoAI Admin" },
-      { name: "description", content: "Review exam monitoring reports and manage saved snapshot photos." },
+      {
+        name: "description",
+        content: "Review exam monitoring reports and manage saved snapshot photos.",
+      },
       { property: "og:title", content: "Monitoring Reports — ProctoAI Admin" },
-      { property: "og:description", content: "Exam monitoring reports and photo storage settings." },
+      {
+        property: "og:description",
+        content: "Exam monitoring reports and photo storage settings.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -60,7 +66,9 @@ function AdminReportsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Monitoring Reports & Saved Photos</h1>
-          <p className="text-sm text-muted-foreground">Snapshots are kept for 30 days unless you lock them to keep them longer.</p>
+          <p className="text-sm text-muted-foreground">
+            Snapshots are kept for 30 days unless you lock them to keep them longer.
+          </p>
         </div>
         <Button variant="outline" onClick={runPurge}>
           <Trash2 className="mr-1.5 h-4 w-4 text-destructive" />
@@ -98,8 +106,12 @@ function AdminReportsPage() {
                 });
                 return (
                   <tr key={a.id}>
-                    <td className="px-5 py-3.5 font-semibold">{a.student?.full_name ?? "Student"}</td>
-                    <td className="px-5 py-3.5 text-muted-foreground">{examMap.get(a.exam_id) ?? "Exam"}</td>
+                    <td className="px-5 py-3.5 font-semibold">
+                      {a.student?.full_name ?? "Student"}
+                    </td>
+                    <td className="px-5 py-3.5 text-muted-foreground">
+                      {examMap.get(a.exam_id) ?? "Exam"}
+                    </td>
                     <td className="px-5 py-3.5 text-xs text-muted-foreground tnum">
                       {a.started_at ? format(new Date(a.started_at), "MMM d, yyyy") : "—"}
                     </td>
@@ -122,7 +134,9 @@ function AdminReportsPage() {
                               status: displayStatus,
                               risk: a.risk_score,
                               events: attEv,
-                              decisions: (data?.decisions ?? []).filter((d) => d.attempt_id === a.id),
+                              decisions: (data?.decisions ?? []).filter(
+                                (d) => d.attempt_id === a.id,
+                              ),
                             })
                           }
                         >

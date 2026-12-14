@@ -6,7 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { AdminUserActions } from "@/components/admin-user-actions";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { StatusPill } from "@/components/proctoai-brand";
@@ -34,10 +40,19 @@ export function AdminAccountDirectory() {
   const [code, setCode] = useState("");
   const [department, setDepartment] = useState("");
   const [busy, setBusy] = useState(false);
-  const [statusTarget, setStatusTarget] = useState<{ id: string; role: UserRole; nextStatus: "active" | "inactive"; name: string } | null>(null);
+  const [statusTarget, setStatusTarget] = useState<{
+    id: string;
+    role: UserRole;
+    nextStatus: "active" | "inactive";
+    name: string;
+  } | null>(null);
   const [statusBusy, setStatusBusy] = useState(false);
 
-  const { data: users = [], isPending, error } = useQuery({
+  const {
+    data: users = [],
+    isPending,
+    error,
+  } = useQuery({
     queryKey: ["admin", "account-directory"],
     queryFn: async () => {
       const ws = await apiClient.get<StaffWorkspaceData>("/api/staff/workspace");
@@ -45,7 +60,11 @@ export function AdminAccountDirectory() {
         .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
         .map((p) => {
           const held = ws.userRoles.filter((r) => r.user_id === p.id).map((r) => r.role);
-          const userRole: UserRole = held.includes("admin") ? "admin" : held.includes("teacher") ? "teacher" : "student";
+          const userRole: UserRole = held.includes("admin")
+            ? "admin"
+            : held.includes("teacher")
+              ? "teacher"
+              : "student";
           return { ...p, role: userRole };
         });
     },
@@ -53,7 +72,9 @@ export function AdminAccountDirectory() {
 
   const filtered = users.filter(
     (u) =>
-      `${u.full_name} ${u.email} ${u.user_code} ${u.department}`.toLowerCase().includes(search.toLowerCase()) &&
+      `${u.full_name} ${u.email} ${u.user_code} ${u.department}`
+        .toLowerCase()
+        .includes(search.toLowerCase()) &&
       (filter === "all" || u.role === filter) &&
       (status === "all" || u.status === status),
   );
@@ -94,10 +115,19 @@ export function AdminAccountDirectory() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">User Accounts & Roles</h1>
-          <p className="text-sm text-muted-foreground">Create and manage Student, Teacher, and Admin accounts.</p>
+          <p className="text-sm text-muted-foreground">
+            Create and manage Student, Teacher, and Admin accounts.
+          </p>
         </div>
-        <Button onClick={() => { setPassword(""); setConfirmPassword(""); setOpen(true); }}>
-          <Plus className="mr-2 h-4 w-4" />Create Account
+        <Button
+          onClick={() => {
+            setPassword("");
+            setConfirmPassword("");
+            setOpen(true);
+          }}
+        >
+          <Plus className="mr-2 h-4 w-4" />
+          Create Account
         </Button>
       </div>
 
@@ -119,7 +149,9 @@ export function AdminAccountDirectory() {
             setPage(0);
           }}
         >
-          <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-44">
+            <SelectValue />
+          </SelectTrigger>
           <SelectContent>
             {["all", "student", "teacher", "admin"].map((r) => (
               <SelectItem key={r} value={r}>
@@ -135,7 +167,9 @@ export function AdminAccountDirectory() {
             setPage(0);
           }}
         >
-          <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-44">
+            <SelectValue />
+          </SelectTrigger>
           <SelectContent>
             {["all", "active", "inactive"].map((r) => (
               <SelectItem key={r} value={r}>
@@ -166,9 +200,17 @@ export function AdminAccountDirectory() {
           </thead>
           <tbody>
             {isPending ? (
-              <tr><td colSpan={6} className="p-8 text-center">Loading accounts...</td></tr>
+              <tr>
+                <td colSpan={6} className="p-8 text-center">
+                  Loading accounts...
+                </td>
+              </tr>
             ) : !filtered.length ? (
-              <tr><td colSpan={6} className="p-8 text-center text-muted-foreground">No matching accounts found.</td></tr>
+              <tr>
+                <td colSpan={6} className="p-8 text-center text-muted-foreground">
+                  No matching accounts found.
+                </td>
+              </tr>
             ) : (
               filtered.slice(activePage * 10, activePage * 10 + 10).map((u) => (
                 <tr key={u.id} className="border-b border-border">
@@ -179,7 +221,9 @@ export function AdminAccountDirectory() {
                   <td className="p-3">{u.user_code ?? "—"}</td>
                   <td className="p-3">{u.department ?? "—"}</td>
                   <td className="p-3 capitalize">{u.role}</td>
-                  <td className="p-3"><StatusPill status={u.status === "active" ? "Active" : "Inactive"} /></td>
+                  <td className="p-3">
+                    <StatusPill status={u.status === "active" ? "Active" : "Inactive"} />
+                  </td>
                   <td className="p-3">
                     <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
                       <AdminUserActions user={u} currentRole={u.role} />
@@ -207,24 +251,54 @@ export function AdminAccountDirectory() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
-        <span>{filtered.length} accounts · Page {activePage + 1} of {pages}</span>
+        <span>
+          {filtered.length} accounts · Page {activePage + 1} of {pages}
+        </span>
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" disabled={activePage === 0} onClick={() => setPage(activePage - 1)}>Previous</Button>
-          <Button size="sm" variant="outline" disabled={activePage + 1 >= pages} onClick={() => setPage(activePage + 1)}>Next</Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={activePage === 0}
+            onClick={() => setPage(activePage - 1)}
+          >
+            Previous
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={activePage + 1 >= pages}
+            onClick={() => setPage(activePage + 1)}
+          >
+            Next
+          </Button>
         </div>
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Create New Account</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Create New Account</DialogTitle>
+          </DialogHeader>
           <form onSubmit={save} className="space-y-3">
             <div className="space-y-1">
               <Label htmlFor="new-account-name">Full Name</Label>
-              <Input id="new-account-name" required minLength={2} value={name} onChange={(e) => setName(e.target.value)} />
+              <Input
+                id="new-account-name"
+                required
+                minLength={2}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
             </div>
             <div className="space-y-1">
               <Label htmlFor="new-account-email">Email</Label>
-              <Input id="new-account-email" required type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Input
+                id="new-account-email"
+                required
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
             </div>
             <div className="space-y-1">
               <Label>Role</Label>
@@ -234,7 +308,9 @@ export function AdminAccountDirectory() {
                   if (v === "admin" || v === "student" || v === "teacher") setRole(v);
                 }}
               >
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="student">Student</SelectItem>
                   <SelectItem value="teacher">Teacher</SelectItem>
@@ -248,7 +324,11 @@ export function AdminAccountDirectory() {
             </div>
             <div className="space-y-1">
               <Label htmlFor="new-account-dept">Department</Label>
-              <Input id="new-account-dept" value={department} onChange={(e) => setDepartment(e.target.value)} />
+              <Input
+                id="new-account-dept"
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+              />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">

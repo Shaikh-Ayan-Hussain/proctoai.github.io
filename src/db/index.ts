@@ -26,7 +26,9 @@ export function isExternalPostgresConfigured(): boolean {
 
 export function getLocalDbDirectory(): string {
   const customDir = process.env["LOCAL_DB_DIR"]?.trim();
-  return customDir ? path.resolve(customDir) : path.resolve(process.cwd(), ".local-db");
+  if (customDir) return path.resolve(customDir);
+  if (process.env["VERCEL"]) return "/tmp/.local-db";
+  return path.resolve(process.cwd(), ".local-db");
 }
 
 function getPool(): Pool {

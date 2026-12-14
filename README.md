@@ -10,6 +10,7 @@ npm run dev
 ```
 
 Open `http://localhost:3000`:
+
 - An embedded local PostgreSQL database (`.local-db/`) is initialized automatically on first run with all tables and default settings ready.
 - Visit `/admin/login` to create your first Administrator account, then add courses, exams, teachers, or students (students can also register at `/register`).
 

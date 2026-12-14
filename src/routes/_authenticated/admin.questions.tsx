@@ -23,7 +23,8 @@ function AdminQuestionsNoticePage() {
         <Lock className="mx-auto h-10 w-10 text-primary" />
         <h1 className="text-xl font-bold">Question Bank Is Managed by Teachers</h1>
         <p className="text-sm text-muted-foreground">
-          Admins do not create or edit exam questions. You can view student performance in Overall Results.
+          Admins do not create or edit exam questions. You can view student performance in Overall
+          Results.
         </p>
         <Button asChild>
           <Link to="/admin/results">

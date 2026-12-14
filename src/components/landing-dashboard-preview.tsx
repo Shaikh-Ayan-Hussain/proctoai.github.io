@@ -26,7 +26,9 @@ export function LandingDashboardPreview() {
             </div>
             <div>
               <div className="text-sm font-semibold text-foreground">Live Session Controller</div>
-              <div className="text-[11px] text-muted-foreground">CS-401 • Database Management Systems</div>
+              <div className="text-[11px] text-muted-foreground">
+                CS-401 • Database Management Systems
+              </div>
             </div>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-1 text-[11px] font-semibold text-brand-soft-foreground">

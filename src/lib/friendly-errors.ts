@@ -1,12 +1,17 @@
 export function hasSupabaseClientConfig(): boolean {
-  if (typeof import.meta !== "undefined" && (import.meta.env?.["VITEST"] || import.meta.env?.MODE === "test")) {
+  if (
+    typeof import.meta !== "undefined" &&
+    (import.meta.env?.["VITEST"] || import.meta.env?.MODE === "test")
+  ) {
     return true;
   }
   const url =
     (typeof import.meta !== "undefined" ? import.meta.env?.["VITE_SUPABASE_URL"] : undefined) ||
     (typeof process !== "undefined" ? process.env["SUPABASE_URL"] : undefined);
   const key =
-    (typeof import.meta !== "undefined" ? import.meta.env?.["VITE_SUPABASE_PUBLISHABLE_KEY"] : undefined) ||
+    (typeof import.meta !== "undefined"
+      ? import.meta.env?.["VITE_SUPABASE_PUBLISHABLE_KEY"]
+      : undefined) ||
     (typeof process !== "undefined" ? process.env["SUPABASE_PUBLISHABLE_KEY"] : undefined);
   return Boolean(url && key);
 }
@@ -31,7 +36,10 @@ function extractErrorCode(err: unknown): string {
   return "";
 }
 
-export function formatFriendlyError(err: unknown, fallback = "Something went wrong. Please try again."): string {
+export function formatFriendlyError(
+  err: unknown,
+  fallback = "Something went wrong. Please try again.",
+): string {
   const raw = extractRawMessage(err).trim();
   const code = extractErrorCode(err);
   const lower = raw.toLowerCase();
@@ -59,7 +67,11 @@ export function formatFriendlyError(err: unknown, fallback = "Something went wro
   }
 
   // Foreign key / reference errors (PostgreSQL 23503)
-  if (code === "23503" || lower.includes("foreign key constraint") || lower.includes("still referenced")) {
+  if (
+    code === "23503" ||
+    lower.includes("foreign key constraint") ||
+    lower.includes("still referenced")
+  ) {
     if (lower.includes("courses") || lower.includes("exams_course_id")) {
       return "Please delete the exams in this course before deleting the course.";
     }
@@ -191,7 +203,7 @@ export function formatAuditTarget(targetType: string | null, targetId: string | 
     setting: "Settings",
     evidence: "Photo Evidence",
   };
-  const label = targetType ? typeLabels[targetType] ?? targetType : "System";
+  const label = targetType ? (typeLabels[targetType] ?? targetType) : "System";
   return targetId ? `${label} (${targetId.slice(0, 8)})` : label;
 }
 
@@ -202,7 +214,11 @@ function asRecord(details: unknown): Record<string, unknown> {
   return {};
 }
 
-export function formatAuditDetails(action: string, details: unknown, targetId?: string | null): string {
+export function formatAuditDetails(
+  action: string,
+  details: unknown,
+  targetId?: string | null,
+): string {
   const d = asRecord(details);
   const str = (key: string) => (typeof d[key] === "string" ? String(d[key]).trim() : "");
   const num = (key: string) => (typeof d[key] === "number" ? d[key] : null);
@@ -286,7 +302,9 @@ export function formatAuditDetails(action: string, details: unknown, targetId?: 
       return "Opened a student's exam photo for review.";
     case "evidence.purged": {
       const count = num("count");
-      return count !== null ? `Deleted ${count} expired exam photo(s).` : "Cleaned up expired exam photos.";
+      return count !== null
+        ? `Deleted ${count} expired exam photo(s).`
+        : "Cleaned up expired exam photos.";
     }
     default:
       return "Action completed successfully.";

@@ -6,7 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { adminDeleteUser, adminEditUser, adminUpdateUserRole } from "@/lib/proctoring.functions";
@@ -48,7 +54,15 @@ export function AdminUserActions({
     e.preventDefault();
     setBusy(true);
     try {
-      await edit({ data: { targetUserId: user.id, fullName: name, userCode: code, department: dept, semester: sem } });
+      await edit({
+        data: {
+          targetUserId: user.id,
+          fullName: name,
+          userCode: code,
+          department: dept,
+          semester: sem,
+        },
+      });
       toast.success("Account details updated.");
       setOpen(false);
       await client.invalidateQueries({ queryKey: ["admin"] });

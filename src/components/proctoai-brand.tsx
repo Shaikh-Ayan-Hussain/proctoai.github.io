@@ -1,4 +1,14 @@
-import { ShieldAlert, ShieldCheck, AlertTriangle, CheckCircle2, Clock, Wifi, WifiOff, Camera, CameraOff } from "lucide-react";
+import {
+  ShieldAlert,
+  ShieldCheck,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Wifi,
+  WifiOff,
+  Camera,
+  CameraOff,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function ProctoLogo({
@@ -113,15 +123,40 @@ export function StatusPill({
   const label = STATUS_LABELS[status] ?? status.replaceAll("_", " ");
   const inferred =
     tone ??
-    (["Published", "Graded", "Completed", "Cleared", "cleared", "Active", "Available", "Connected", "Verified", "Passed", "Reviewed"].includes(
-      status,
-    )
+    ([
+      "Published",
+      "Graded",
+      "Completed",
+      "Cleared",
+      "cleared",
+      "Active",
+      "Available",
+      "Connected",
+      "Verified",
+      "Passed",
+      "Reviewed",
+    ].includes(status)
       ? "success"
-      : ["Flagged", "Pending", "PendingManualGrading", "Attempted", "Unstable", "Upcoming", "Scheduled", "Open"].includes(
-            status,
-          )
+      : [
+            "Flagged",
+            "Pending",
+            "PendingManualGrading",
+            "Attempted",
+            "Unstable",
+            "Upcoming",
+            "Scheduled",
+            "Open",
+          ].includes(status)
         ? "warning"
-        : ["flagged_confirmed", "High", "Closed", "Failed", "Inactive", "Disconnected", "Denied"].includes(status)
+        : [
+              "flagged_confirmed",
+              "High",
+              "Closed",
+              "Failed",
+              "Inactive",
+              "Disconnected",
+              "Denied",
+            ].includes(status)
           ? "danger"
           : "info");
 
@@ -137,7 +172,12 @@ export function StatusPill({
             : "bg-muted text-muted-foreground border-border";
 
   return (
-    <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium", cls)}>
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
+        cls,
+      )}
+    >
       {inferred === "success" && <CheckCircle2 className="h-3 w-3" />}
       {inferred === "warning" && <Clock className="h-3 w-3" />}
       {inferred === "danger" && <AlertTriangle className="h-3 w-3" />}
@@ -184,8 +224,8 @@ export function HumanReviewNotice({ compact = false }: { compact?: boolean }) {
       <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
       <div>
         <span className="font-semibold">Teacher Review Note: </span>
-        Warnings and risk scores only help teachers check exam activity — they never punish anyone automatically. A
-        teacher always makes the final decision.
+        Warnings and risk scores only help teachers check exam activity — they never punish anyone
+        automatically. A teacher always makes the final decision.
       </div>
     </div>
   );

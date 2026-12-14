@@ -69,13 +69,17 @@ function StudentResultsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Results & Grades</h1>
-        <p className="text-sm text-muted-foreground">Your final grades, teacher notes, and result appeals.</p>
+        <p className="text-sm text-muted-foreground">
+          Your final grades, teacher notes, and result appeals.
+        </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="procto-card p-5">
           <div className="text-xs text-muted-foreground">Average Score</div>
-          <div className="mt-2 text-3xl font-bold text-primary tnum">{published.length ? `${data?.avgScore ?? 0}%` : "—"}</div>
+          <div className="mt-2 text-3xl font-bold text-primary tnum">
+            {published.length ? `${data?.avgScore ?? 0}%` : "—"}
+          </div>
         </div>
         <div className="procto-card p-5">
           <div className="text-xs text-muted-foreground">Graded Exams</div>
@@ -83,7 +87,9 @@ function StudentResultsPage() {
         </div>
         <div className="procto-card p-5">
           <div className="text-xs text-muted-foreground">Passed Exams</div>
-          <div className="mt-2 text-3xl font-bold text-success tnum">{published.filter((p) => p.result?.passed).length}</div>
+          <div className="mt-2 text-3xl font-bold text-success tnum">
+            {published.filter((p) => p.result?.passed).length}
+          </div>
         </div>
       </div>
 
@@ -100,7 +106,12 @@ function StudentResultsPage() {
                 <XAxis dataKey="exam" tick={{ fontSize: 12 }} />
                 <YAxis domain={[0, 100]} tick={{ fontSize: 12 }} />
                 <Tooltip />
-                <Bar dataKey="percentage" name="Score (%)" fill="var(--color-primary)" radius={[6, 6, 0, 0]} />
+                <Bar
+                  dataKey="percentage"
+                  name="Score (%)"
+                  fill="var(--color-primary)"
+                  radius={[6, 6, 0, 0]}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -121,26 +132,55 @@ function StudentResultsPage() {
           </thead>
           <tbody className="divide-y divide-border">
             {published.length === 0 ? (
-              <tr><td colSpan={6} className="px-5 py-10 text-center text-muted-foreground">No grades shared yet.</td></tr>
+              <tr>
+                <td colSpan={6} className="px-5 py-10 text-center text-muted-foreground">
+                  No grades shared yet.
+                </td>
+              </tr>
             ) : (
               published.map((item) => {
                 const appealEligibility = canSubmitAppeal({
-                  decision: (item.decision?.decision as "cleared" | "flagged_confirmed" | undefined) ?? null,
-                  publishedAt: item.result?.published_at ? new Date(item.result.published_at) : null,
+                  decision:
+                    (item.decision?.decision as "cleared" | "flagged_confirmed" | undefined) ??
+                    null,
+                  publishedAt: item.result?.published_at
+                    ? new Date(item.result.published_at)
+                    : null,
                   now: new Date(),
                   hasExistingAppeal: Boolean(item.appeal),
                 });
                 return (
                   <tr key={item.id}>
-                    <td className="px-5 py-3.5 font-semibold">{item.exam?.title ?? "Exam"}<div className="text-xs font-normal text-muted-foreground">{item.exam?.course?.course_code}</div></td>
-                    <td className="px-5 py-3.5 text-muted-foreground tnum">{item.result?.published_at ? format(new Date(item.result.published_at), "MMM d, yyyy") : "—"}</td>
-                    <td className="px-5 py-3.5 font-medium tnum">{item.result?.obtained_marks}/{item.result?.total_marks} ({item.result?.percentage}%)</td>
-                    <td className="px-5 py-3.5"><StatusPill status={item.result?.grade ?? "—"} tone={item.result?.passed ? "success" : "danger"} /></td>
+                    <td className="px-5 py-3.5 font-semibold">
+                      {item.exam?.title ?? "Exam"}
+                      <div className="text-xs font-normal text-muted-foreground">
+                        {item.exam?.course?.course_code}
+                      </div>
+                    </td>
+                    <td className="px-5 py-3.5 text-muted-foreground tnum">
+                      {item.result?.published_at
+                        ? format(new Date(item.result.published_at), "MMM d, yyyy")
+                        : "—"}
+                    </td>
+                    <td className="px-5 py-3.5 font-medium tnum">
+                      {item.result?.obtained_marks}/{item.result?.total_marks} (
+                      {item.result?.percentage}%)
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <StatusPill
+                        status={item.result?.grade ?? "—"}
+                        tone={item.result?.passed ? "success" : "danger"}
+                      />
+                    </td>
                     <td className="px-5 py-3.5">
                       {item.decision ? (
                         <div>
                           <StatusPill status={item.decision.decision} />
-                          {item.decision.notes && <div className="mt-1 text-xs text-muted-foreground">{item.decision.notes}</div>}
+                          {item.decision.notes && (
+                            <div className="mt-1 text-xs text-muted-foreground">
+                              {item.decision.notes}
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <StatusPill status="Cleared" tone="success" />
@@ -150,11 +190,20 @@ function StudentResultsPage() {
                       {item.appeal ? (
                         <div className="inline-flex flex-col items-end">
                           <StatusPill status={`Appeal ${item.appeal.status}`} />
-                          {item.appeal.response_notes && <span className="mt-1 text-[11px] text-muted-foreground">{item.appeal.response_notes}</span>}
+                          {item.appeal.response_notes && (
+                            <span className="mt-1 text-[11px] text-muted-foreground">
+                              {item.appeal.response_notes}
+                            </span>
+                          )}
                         </div>
                       ) : appealEligibility.allowed ? (
-                        <Button size="sm" variant="outline" onClick={() => setAppealTarget(item.id)}>
-                          <Scale className="mr-1.5 h-3.5 w-3.5" />Send Appeal
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setAppealTarget(item.id)}
+                        >
+                          <Scale className="mr-1.5 h-3.5 w-3.5" />
+                          Send Appeal
                         </Button>
                       ) : (
                         <span className="text-xs text-muted-foreground">—</span>
@@ -174,7 +223,8 @@ function StudentResultsPage() {
             <DialogTitle>Request a Result Review (Within 7 Days)</DialogTitle>
           </DialogHeader>
           <p className="text-xs text-muted-foreground">
-            You can send one appeal within 7 days after your grade is shared. Tell your teacher what happened during the exam.
+            You can send one appeal within 7 days after your grade is shared. Tell your teacher what
+            happened during the exam.
           </p>
           <Textarea
             rows={4}
@@ -183,7 +233,9 @@ function StudentResultsPage() {
             placeholder="Describe what happened during your examination..."
           />
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setAppealTarget(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setAppealTarget(null)}>
+              Cancel
+            </Button>
             <Button onClick={handleAppeal} disabled={submitting}>
               {submitting ? "Submitting..." : "Submit Appeal"}
             </Button>

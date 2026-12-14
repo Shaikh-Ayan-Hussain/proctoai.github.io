@@ -15,7 +15,10 @@ export const Route = createFileRoute("/_authenticated/student/notifications")({
   head: () => ({
     meta: [
       { title: "Notifications — ProctoAI" },
-      { name: "description", content: "Exam reminders, published result alerts, and system updates." },
+      {
+        name: "description",
+        content: "Exam reminders, published result alerts, and system updates.",
+      },
       { property: "og:title", content: "Notifications — ProctoAI" },
       { property: "og:description", content: "Student notification inbox." },
       { property: "og:type", content: "website" },
@@ -52,10 +55,13 @@ function StudentNotificationsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Notifications</h1>
-          <p className="text-sm text-muted-foreground">Exam schedules, published results, and review outcomes.</p>
+          <p className="text-sm text-muted-foreground">
+            Exam schedules, published results, and review outcomes.
+          </p>
         </div>
         <Button variant="outline" size="sm" onClick={markAllRead}>
-          <CheckCheck className="mr-1.5 h-4 w-4" />Mark All Read
+          <CheckCheck className="mr-1.5 h-4 w-4" />
+          Mark All Read
         </Button>
       </div>
 
@@ -66,7 +72,12 @@ function StudentNotificationsPage() {
           { id: "result" as const, label: "Results" },
           { id: "system" as const, label: "System & Reviews" },
         ].map((t) => (
-          <Button key={t.id} size="sm" variant={cat === t.id ? "default" : "outline"} onClick={() => setCat(t.id)}>
+          <Button
+            key={t.id}
+            size="sm"
+            variant={cat === t.id ? "default" : "outline"}
+            onClick={() => setCat(t.id)}
+          >
             {t.label}
           </Button>
         ))}
@@ -74,7 +85,9 @@ function StudentNotificationsPage() {
 
       <div className="space-y-3">
         {list.length === 0 ? (
-          <div className="procto-card p-10 text-center text-sm text-muted-foreground">No notifications in this category.</div>
+          <div className="procto-card p-10 text-center text-sm text-muted-foreground">
+            No notifications in this category.
+          </div>
         ) : (
           list.map((n) => (
             <div
@@ -93,7 +106,9 @@ function StudentNotificationsPage() {
                   <p className="mt-0.5 text-xs text-muted-foreground">{n.message}</p>
                 </div>
               </div>
-              <span className="shrink-0 text-xs text-muted-foreground">{format(new Date(n.created_at), "MMM d, h:mm a")}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {format(new Date(n.created_at), "MMM d, h:mm a")}
+              </span>
             </div>
           ))
         )}

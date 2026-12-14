@@ -5,7 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api-client";
@@ -30,9 +36,15 @@ export function StaffExamBuilder({ examId = "" }: { examId?: string }) {
   const [courseId, setCourseId] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [instructions, setInstructions] = useState("Keep your camera on and stay in fullscreen mode during the whole exam.");
-  const [startTime, setStartTime] = useState(() => localDateTime(new Date(Date.now() + 5 * 60_000).toISOString()));
-  const [endTime, setEndTime] = useState(() => localDateTime(new Date(Date.now() + 24 * 60 * 60_000).toISOString()));
+  const [instructions, setInstructions] = useState(
+    "Keep your camera on and stay in fullscreen mode during the whole exam.",
+  );
+  const [startTime, setStartTime] = useState(() =>
+    localDateTime(new Date(Date.now() + 5 * 60_000).toISOString()),
+  );
+  const [endTime, setEndTime] = useState(() =>
+    localDateTime(new Date(Date.now() + 24 * 60 * 60_000).toISOString()),
+  );
   const [duration, setDuration] = useState(60);
   const [passPercentage, setPassPercentage] = useState(50);
   const [shuffleQuestions, setShuffleQuestions] = useState(true);
@@ -82,13 +94,23 @@ export function StaffExamBuilder({ examId = "" }: { examId?: string }) {
       toast.error("Please select a course and enter an exam title.");
       return;
     }
-    if (!startTime || !endTime || !Number.isFinite(new Date(startTime).getTime()) || !Number.isFinite(new Date(endTime).getTime())) {
+    if (
+      !startTime ||
+      !endTime ||
+      !Number.isFinite(new Date(startTime).getTime()) ||
+      !Number.isFinite(new Date(endTime).getTime())
+    ) {
       toast.error("Please enter valid start and end dates.");
       return;
     }
     const startIso = new Date(startTime).toISOString();
     const endIso = new Date(endTime).toISOString();
-    const check = validateExamSchedule(startIso, endIso, duration, publish ? selectedQIds.length : Math.max(1, selectedQIds.length));
+    const check = validateExamSchedule(
+      startIso,
+      endIso,
+      duration,
+      publish ? selectedQIds.length : Math.max(1, selectedQIds.length),
+    );
     if (!check.valid) {
       toast.error(check.reason ?? "Please check the exam time, duration, and questions.");
       return;
@@ -125,13 +147,18 @@ export function StaffExamBuilder({ examId = "" }: { examId?: string }) {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">{examId ? "Edit Exam" : "Create Exam"}</h1>
-        <p className="text-sm text-muted-foreground">Set the exam time, rules, and questions for your course.</p>
+        <h1 className="text-2xl font-bold tracking-tight">
+          {examId ? "Edit Exam" : "Create Exam"}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Set the exam time, rules, and questions for your course.
+        </p>
       </div>
 
       {courses.length === 0 && (
         <div className="procto-card border-amber-500/40 bg-amber-50 p-4 text-sm text-amber-900">
-          You do not have any assigned courses yet. Ask an admin to create a course and assign it to you before creating an exam.
+          You do not have any assigned courses yet. Ask an admin to create a course and assign it to
+          you before creating an exam.
         </div>
       )}
 
@@ -139,14 +166,26 @@ export function StaffExamBuilder({ examId = "" }: { examId?: string }) {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>Course</Label>
-            <Select value={activeCourseId} onValueChange={(v) => { setCourseId(v); setSelectedQIds([]); }}>
-              <SelectTrigger><SelectValue placeholder="Choose a course" /></SelectTrigger>
+            <Select
+              value={activeCourseId}
+              onValueChange={(v) => {
+                setCourseId(v);
+                setSelectedQIds([]);
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Choose a course" />
+              </SelectTrigger>
               <SelectContent>
                 {courses.length === 0 ? (
-                  <SelectItem value="__no_courses" disabled>No courses assigned yet</SelectItem>
+                  <SelectItem value="__no_courses" disabled>
+                    No courses assigned yet
+                  </SelectItem>
                 ) : (
                   courses.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>{c.course_code} — {c.course_name}</SelectItem>
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.course_code} — {c.course_name}
+                    </SelectItem>
                   ))
                 )}
               </SelectContent>
@@ -154,35 +193,92 @@ export function StaffExamBuilder({ examId = "" }: { examId?: string }) {
           </div>
           <div className="space-y-1.5">
             <Label>Exam Title</Label>
-            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Midterm Exam" required />
+            <Input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Midterm Exam"
+              required
+            />
           </div>
         </div>
 
         <div className="space-y-1.5">
           <Label>Short Description</Label>
-          <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Topics covered in this exam" />
+          <Input
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Topics covered in this exam"
+          />
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="space-y-1.5"><Label>Start Date & Time</Label><Input type="datetime-local" value={startTime} onChange={(e) => setStartTime(e.target.value)} required /></div>
-          <div className="space-y-1.5"><Label>End Date & Time</Label><Input type="datetime-local" value={endTime} onChange={(e) => setEndTime(e.target.value)} required /></div>
-          <div className="space-y-1.5"><Label>Time Limit (mins)</Label><Input type="number" min={5} max={360} value={duration} onChange={(e) => setDuration(Number(e.target.value))} required /></div>
-          <div className="space-y-1.5"><Label>Pass Marks (%)</Label><Input type="number" min={1} max={100} value={passPercentage} onChange={(e) => setPassPercentage(Number(e.target.value))} required /></div>
+          <div className="space-y-1.5">
+            <Label>Start Date & Time</Label>
+            <Input
+              type="datetime-local"
+              value={startTime}
+              onChange={(e) => setStartTime(e.target.value)}
+              required
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label>End Date & Time</Label>
+            <Input
+              type="datetime-local"
+              value={endTime}
+              onChange={(e) => setEndTime(e.target.value)}
+              required
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Time Limit (mins)</Label>
+            <Input
+              type="number"
+              min={5}
+              max={360}
+              value={duration}
+              onChange={(e) => setDuration(Number(e.target.value))}
+              required
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Pass Marks (%)</Label>
+            <Input
+              type="number"
+              min={1}
+              max={100}
+              value={passPercentage}
+              onChange={(e) => setPassPercentage(Number(e.target.value))}
+              required
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-6 rounded-xl bg-background p-4 text-sm">
-          <label className="flex items-center gap-2.5"><Switch checked={shuffleQuestions} onCheckedChange={setShuffleQuestions} />Mix Question Order</label>
-          <label className="flex items-center gap-2.5"><Switch checked={shuffleOptions} onCheckedChange={setShuffleOptions} />Mix Answer Choices</label>
+          <label className="flex items-center gap-2.5">
+            <Switch checked={shuffleQuestions} onCheckedChange={setShuffleQuestions} />
+            Mix Question Order
+          </label>
+          <label className="flex items-center gap-2.5">
+            <Switch checked={shuffleOptions} onCheckedChange={setShuffleOptions} />
+            Mix Answer Choices
+          </label>
         </div>
 
         <div className="space-y-1.5">
           <Label>Exam Instructions for Students</Label>
-          <Textarea rows={3} value={instructions} onChange={(e) => setInstructions(e.target.value)} />
+          <Textarea
+            rows={3}
+            value={instructions}
+            onChange={(e) => setInstructions(e.target.value)}
+          />
         </div>
 
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <Label>Pick Questions ({selectedQIds.length} selected • Total Marks: {selectedTotalMarks})</Label>
+            <Label>
+              Pick Questions ({selectedQIds.length} selected • Total Marks: {selectedTotalMarks})
+            </Label>
           </div>
           {courseQuestions.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
@@ -193,11 +289,16 @@ export function StaffExamBuilder({ examId = "" }: { examId?: string }) {
               {courseQuestions.map((q) => {
                 const checked = selectedQIds.includes(q.id);
                 return (
-                  <label key={q.id} className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-3 text-xs">
+                  <label
+                    key={q.id}
+                    className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-3 text-xs"
+                  >
                     <Checkbox
                       checked={checked}
                       onCheckedChange={(v) =>
-                        setSelectedQIds((prev) => (v ? [...prev, q.id] : prev.filter((id) => id !== q.id)))
+                        setSelectedQIds((prev) =>
+                          v ? [...prev, q.id] : prev.filter((id) => id !== q.id),
+                        )
                       }
                     />
                     <div className="flex-1">
@@ -214,11 +315,20 @@ export function StaffExamBuilder({ examId = "" }: { examId?: string }) {
         </div>
 
         <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-          <Button type="button" variant="outline" onClick={() => navigate({ to: destination })}>Cancel</Button>
-          <Button type="button" variant="secondary" disabled={saving || courses.length === 0} onClick={(e) => void saveExam(false, e)}>
+          <Button type="button" variant="outline" onClick={() => navigate({ to: destination })}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={saving || courses.length === 0}
+            onClick={(e) => void saveExam(false, e)}
+          >
             Save as Draft
           </Button>
-          <Button type="submit" disabled={saving || courses.length === 0}>{saving ? "Publishing..." : "Publish Exam"}</Button>
+          <Button type="submit" disabled={saving || courses.length === 0}>
+            {saving ? "Publishing..." : "Publish Exam"}
+          </Button>
         </div>
       </form>
     </div>

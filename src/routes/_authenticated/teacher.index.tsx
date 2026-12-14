@@ -13,7 +13,10 @@ export const Route = createFileRoute("/_authenticated/teacher/")({
   head: () => ({
     meta: [
       { title: "Teacher Dashboard — ProctoAI" },
-      { name: "description", content: "Create exams, watch live sessions, check alerts, and share student grades." },
+      {
+        name: "description",
+        content: "Create exams, watch live sessions, check alerts, and share student grades.",
+      },
       { property: "og:title", content: "Teacher Dashboard — ProctoAI" },
       { property: "og:description", content: "Teacher dashboard for exams and monitoring." },
       { property: "og:type", content: "website" },
@@ -32,15 +35,26 @@ function TeacherDashboard() {
   const results = data?.results ?? [];
   const now = Date.now();
 
-  const activeExams = exams.filter((e) => e.status === "published" && new Date(e.start_time).getTime() <= now && new Date(e.end_time).getTime() >= now);
-  const scheduledExams = exams.filter((e) => e.status === "published" && new Date(e.start_time).getTime() > now);
-  const completedExams = exams.filter((e) => e.status === "closed" || new Date(e.end_time).getTime() < now);
+  const activeExams = exams.filter(
+    (e) =>
+      e.status === "published" &&
+      new Date(e.start_time).getTime() <= now &&
+      new Date(e.end_time).getTime() >= now,
+  );
+  const scheduledExams = exams.filter(
+    (e) => e.status === "published" && new Date(e.start_time).getTime() > now,
+  );
+  const completedExams = exams.filter(
+    (e) => e.status === "closed" || new Date(e.end_time).getTime() < now,
+  );
   const flaggedAttempts = attempts.filter((a) => a.is_flagged);
 
   const perfData = exams.slice(0, 6).map((ex) => {
     const exAttemptIds = new Set(attempts.filter((a) => a.exam_id === ex.id).map((a) => a.id));
     const exResults = results.filter((r) => exAttemptIds.has(r.attempt_id));
-    const avg = exResults.length ? Math.round(exResults.reduce((s, r) => s + Number(r.percentage), 0) / exResults.length) : 0;
+    const avg = exResults.length
+      ? Math.round(exResults.reduce((s, r) => s + Number(r.percentage), 0) / exResults.length)
+      : 0;
     return { name: ex.title.slice(0, 14), avg };
   });
 
@@ -49,11 +63,20 @@ function TeacherDashboard() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Welcome back, {profile.full_name}!</h1>
-          <p className="text-sm text-muted-foreground">Create exams, watch live sessions, and grade student work.</p>
+          <p className="text-sm text-muted-foreground">
+            Create exams, watch live sessions, and grade student work.
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" asChild><Link to="/teacher/monitoring">Live Monitoring</Link></Button>
-          <Button asChild><Link to="/teacher/create-exam"><FilePlus2 className="mr-1.5 h-4 w-4" />Create New Exam</Link></Button>
+          <Button variant="outline" asChild>
+            <Link to="/teacher/monitoring">Live Monitoring</Link>
+          </Button>
+          <Button asChild>
+            <Link to="/teacher/create-exam">
+              <FilePlus2 className="mr-1.5 h-4 w-4" />
+              Create New Exam
+            </Link>
+          </Button>
         </div>
       </div>
 
@@ -80,7 +103,12 @@ function TeacherDashboard() {
         <div className="procto-card p-5 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-base font-semibold">Recent & Upcoming Exams</h2>
-            <Link to="/teacher/exams" className="text-xs font-semibold text-primary hover:underline">Manage All</Link>
+            <Link
+              to="/teacher/exams"
+              className="text-xs font-semibold text-primary hover:underline"
+            >
+              Manage All
+            </Link>
           </div>
           {exams.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
@@ -89,11 +117,15 @@ function TeacherDashboard() {
           ) : (
             <div className="space-y-3">
               {exams.slice(0, 4).map((ex) => (
-                <div key={ex.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background p-4">
+                <div
+                  key={ex.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background p-4"
+                >
                   <div>
                     <div className="font-semibold">{ex.title}</div>
                     <div className="text-xs text-muted-foreground">
-                      {format(new Date(ex.start_time), "MMM d, yyyy h:mm a")} • {ex.duration_minutes} mins • {ex.total_marks} marks
+                      {format(new Date(ex.start_time), "MMM d, yyyy h:mm a")} •{" "}
+                      {ex.duration_minutes} mins • {ex.total_marks} marks
                     </div>
                   </div>
                   <StatusPill status={ex.status} />
@@ -109,7 +141,12 @@ function TeacherDashboard() {
               <AlertTriangle className="h-4 w-4 text-warning" />
               Flagged Sessions to Check
             </h2>
-            <Link to="/teacher/alerts" className="text-xs font-semibold text-primary hover:underline">Check All</Link>
+            <Link
+              to="/teacher/alerts"
+              className="text-xs font-semibold text-primary hover:underline"
+            >
+              Check All
+            </Link>
           </div>
           {flaggedAttempts.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
@@ -118,7 +155,10 @@ function TeacherDashboard() {
           ) : (
             <div className="space-y-2.5">
               {flaggedAttempts.slice(0, 4).map((a) => (
-                <div key={a.id} className="flex items-center justify-between rounded-xl border border-border bg-background p-3.5">
+                <div
+                  key={a.id}
+                  className="flex items-center justify-between rounded-xl border border-border bg-background p-3.5"
+                >
                   <div>
                     <div className="text-sm font-semibold">{a.student?.full_name ?? "Student"}</div>
                     <div className="mt-0.5">
@@ -153,7 +193,12 @@ function TeacherDashboard() {
                 <XAxis dataKey="name" tick={{ fontSize: 12 }} />
                 <YAxis domain={[0, 100]} tick={{ fontSize: 12 }} />
                 <Tooltip />
-                <Bar dataKey="avg" name="Average %" fill="var(--color-primary)" radius={[6, 6, 0, 0]} />
+                <Bar
+                  dataKey="avg"
+                  name="Average %"
+                  fill="var(--color-primary)"
+                  radius={[6, 6, 0, 0]}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>

@@ -7,7 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { apiClient } from "@/lib/api-client";
 import { formatFriendlyError } from "@/lib/friendly-errors";
 import { getDisplayAttemptStatus } from "@/lib/proctoai-domain";
@@ -19,7 +25,10 @@ export const Route = createFileRoute("/_authenticated/teacher/students")({
   head: () => ({
     meta: [
       { title: "Assigned Students — ProctoAI" },
-      { name: "description", content: "Add students to your courses, check exam progress, and allow exam retakes." },
+      {
+        name: "description",
+        content: "Add students to your courses, check exam progress, and allow exam retakes.",
+      },
       { property: "og:title", content: "Assigned Students — ProctoAI" },
       { property: "og:description", content: "Course enrollment and retake management." },
       { property: "og:type", content: "website" },
@@ -48,14 +57,20 @@ function TeacherStudentsPage() {
   const [enrollCourse, setEnrollCourse] = useState("");
   const [enrollStudent, setEnrollStudent] = useState("");
   const [enrolling, setEnrolling] = useState(false);
-  const [retakeTarget, setRetakeTarget] = useState<{ studentId: string; name: string; courseId: string } | null>(null);
+  const [retakeTarget, setRetakeTarget] = useState<{
+    studentId: string;
+    name: string;
+    courseId: string;
+  } | null>(null);
   const [retakeExam, setRetakeExam] = useState("");
   const [retakeReason, setRetakeReason] = useState("");
   const selectedCourseId = enrollCourse || courses[0]?.id || "";
   const enrolledInSelectedCourse = new Set(
     enrollments.filter((en) => en.course_id === selectedCourseId).map((en) => en.student_id),
   );
-  const retakeCourseExams = retakeTarget ? exams.filter((ex) => ex.course_id === retakeTarget.courseId) : exams;
+  const retakeCourseExams = retakeTarget
+    ? exams.filter((ex) => ex.course_id === retakeTarget.courseId)
+    : exams;
 
   async function handleEnroll() {
     const cid = enrollCourse || courses[0]?.id;
@@ -101,11 +116,16 @@ function TeacherStudentsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Assigned Students</h1>
-        <p className="text-sm text-muted-foreground">Add students to your courses or allow a student to retake an exam.</p>
+        <p className="text-sm text-muted-foreground">
+          Add students to your courses or allow a student to retake an exam.
+        </p>
       </div>
 
       {error && (
-        <div role="alert" className="rounded-lg border border-destructive/30 bg-danger-soft px-4 py-3 text-sm text-destructive">
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-danger-soft px-4 py-3 text-sm text-destructive"
+        >
           {formatFriendlyError(error, "Could not load student list.")}
         </div>
       )}
@@ -194,9 +214,16 @@ function TeacherStudentsPage() {
               </tr>
             ) : (
               enrollments.map((en) => {
-                const st = en.student as unknown as { id: string; full_name: string; email: string; user_code: string | null } | null;
+                const st = en.student as unknown as {
+                  id: string;
+                  full_name: string;
+                  email: string;
+                  user_code: string | null;
+                } | null;
                 const stAttempts = attempts.filter(
-                  (a) => a.student_id === en.student_id && exams.some((ex) => ex.id === a.exam_id && ex.course_id === en.course_id),
+                  (a) =>
+                    a.student_id === en.student_id &&
+                    exams.some((ex) => ex.id === a.exam_id && ex.course_id === en.course_id),
                 );
                 const latest = stAttempts[0];
                 const c = courseMap.get(en.course_id);
@@ -204,7 +231,9 @@ function TeacherStudentsPage() {
                   <tr key={en.id}>
                     <td className="px-5 py-3.5 font-semibold">
                       {st?.full_name ?? "Student"}
-                      <div className="text-xs font-normal text-muted-foreground">{st?.user_code ?? st?.email}</div>
+                      <div className="text-xs font-normal text-muted-foreground">
+                        {st?.user_code ?? st?.email}
+                      </div>
                     </td>
                     <td className="px-5 py-3.5 text-muted-foreground">
                       {c?.course_code} — {c?.course_name}

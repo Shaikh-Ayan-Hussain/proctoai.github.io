@@ -18,7 +18,10 @@ export const Route = createFileRoute("/_authenticated/teacher/results")({
   head: () => ({
     meta: [
       { title: "Student Results & Appeals — ProctoAI" },
-      { name: "description", content: "Grade short answers, publish results, and reply to student appeals." },
+      {
+        name: "description",
+        content: "Grade short answers, publish results, and reply to student appeals.",
+      },
       { property: "og:title", content: "Student Results & Appeals — ProctoAI" },
       { property: "og:description", content: "Student grading and result publishing." },
       { property: "og:type", content: "website" },
@@ -42,14 +45,28 @@ function TeacherResultsPage() {
   const resultMap = new Map(results.map((r) => [r.attempt_id, r]));
 
   const [manualAttemptId, setManualAttemptId] = useState<string | null>(null);
-  const [shortRows, setShortRows] = useState<Array<{ question_id: string; question_text: string; answer_text: string; max_marks: number; score: number }>>([]);
+  const [shortRows, setShortRows] = useState<
+    Array<{
+      question_id: string;
+      question_text: string;
+      answer_text: string;
+      max_marks: number;
+      score: number;
+    }>
+  >([]);
   const [appealModal, setAppealModal] = useState<(typeof appeals)[number] | null>(null);
   const [appealNotes, setAppealNotes] = useState("");
 
   async function openManualGrading(attemptId: string) {
     try {
       const rows = await apiClient.get<
-        Array<{ question_id: string; question_text: string; max_marks: number; answer_text: string; awarded_marks: number }>
+        Array<{
+          question_id: string;
+          question_text: string;
+          max_marks: number;
+          answer_text: string;
+          awarded_marks: number;
+        }>
       >(`/api/staff/attempts/${attemptId}/grading`);
       setShortRows(
         rows.map((r) => ({
@@ -101,7 +118,11 @@ function TeacherResultsPage() {
         status,
         notes: appealNotes.trim(),
       });
-      toast.success(status === "overturned" ? "Flag removed and appeal approved." : "Flag kept and appeal closed.");
+      toast.success(
+        status === "overturned"
+          ? "Flag removed and appeal approved."
+          : "Flag kept and appeal closed.",
+      );
       setAppealModal(null);
       setAppealNotes("");
       await queryClient.invalidateQueries({ queryKey: ["staff"] });
@@ -115,7 +136,8 @@ function TeacherResultsPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Student Results & Appeals</h1>
         <p className="text-sm text-muted-foreground">
-          Grade answers and share results with students. If an exam session was flagged, check Exam Alerts before sharing the result.
+          Grade answers and share results with students. If an exam session was flagged, check Exam
+          Alerts before sharing the result.
         </p>
       </div>
 
@@ -141,7 +163,8 @@ function TeacherResultsPage() {
             ) : (
               attempts.map((a) => {
                 const r = resultMap.get(a.id);
-                const canPublish = (a.status === "Graded" && !a.is_flagged) || a.status === "Reviewed";
+                const canPublish =
+                  (a.status === "Graded" && !a.is_flagged) || a.status === "Reviewed";
                 const displayStatus = getDisplayAttemptStatus(a.status, {
                   submittedAt: a.submitted_at,
                   isPublished: a.status === "Published",
@@ -151,11 +174,17 @@ function TeacherResultsPage() {
                   <tr key={a.id}>
                     <td className="px-5 py-3.5 font-semibold">
                       {a.student?.full_name ?? "Student"}
-                      <div className="text-xs font-normal text-muted-foreground">{a.student?.user_code ?? a.student?.email}</div>
+                      <div className="text-xs font-normal text-muted-foreground">
+                        {a.student?.user_code ?? a.student?.email}
+                      </div>
                     </td>
-                    <td className="px-5 py-3.5 text-muted-foreground">{examMap.get(a.exam_id) ?? "Exam"}</td>
+                    <td className="px-5 py-3.5 text-muted-foreground">
+                      {examMap.get(a.exam_id) ?? "Exam"}
+                    </td>
                     <td className="px-5 py-3.5 font-medium tnum">
-                      {r ? `${r.obtained_marks}/${r.total_marks} (${r.percentage}% • ${r.grade})` : "Waiting for grade"}
+                      {r
+                        ? `${r.obtained_marks}/${r.total_marks} (${r.percentage}% • ${r.grade})`
+                        : "Waiting for grade"}
                     </td>
                     <td className="px-5 py-3.5">
                       <RiskBadge level={a.risk_level} score={a.risk_score} />
@@ -165,7 +194,11 @@ function TeacherResultsPage() {
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       {a.status === "PendingManualGrading" ? (
-                        <Button size="sm" variant="outline" onClick={() => void openManualGrading(a.id)}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void openManualGrading(a.id)}
+                        >
                           <ClipboardEdit className="mr-1.5 h-3.5 w-3.5" />
                           Grade Short Answers
                         </Button>
@@ -175,7 +208,9 @@ function TeacherResultsPage() {
                           Publish Result
                         </Button>
                       ) : a.status === "Graded" && a.is_flagged ? (
-                        <span className="text-xs font-medium text-warning-foreground">Check Exam Alerts first</span>
+                        <span className="text-xs font-medium text-warning-foreground">
+                          Check Exam Alerts first
+                        </span>
                       ) : a.status === "Published" ? (
                         <span className="inline-flex items-center gap-1 text-xs font-semibold text-success">
                           <CheckCircle2 className="h-3.5 w-3.5" />
@@ -202,7 +237,10 @@ function TeacherResultsPage() {
           </h2>
           <div className="space-y-3">
             {appeals.map((ap) => (
-              <div key={ap.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background p-4 text-sm">
+              <div
+                key={ap.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background p-4 text-sm"
+              >
                 <div>
                   <div className="font-semibold">Student Message: {ap.reason}</div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
@@ -229,9 +267,14 @@ function TeacherResultsPage() {
           </DialogHeader>
           <div className="space-y-4">
             {shortRows.map((row, idx) => (
-              <div key={row.question_id} className="rounded-xl border border-border bg-background p-4 text-sm">
+              <div
+                key={row.question_id}
+                className="rounded-xl border border-border bg-background p-4 text-sm"
+              >
                 <div className="font-semibold">{row.question_text}</div>
-                <p className="mt-2 rounded-lg bg-card p-3 text-xs text-muted-foreground">{row.answer_text}</p>
+                <p className="mt-2 rounded-lg bg-card p-3 text-xs text-muted-foreground">
+                  {row.answer_text}
+                </p>
                 <div className="mt-3 flex items-center gap-2 text-xs">
                   <span>Marks (max {row.max_marks}):</span>
                   <Input
@@ -240,7 +283,11 @@ function TeacherResultsPage() {
                     max={row.max_marks}
                     value={row.score}
                     onChange={(e) =>
-                      setShortRows((prev) => prev.map((x, i) => (i === idx ? { ...x, score: Number(e.target.value) } : x)))
+                      setShortRows((prev) =>
+                        prev.map((x, i) =>
+                          i === idx ? { ...x, score: Number(e.target.value) } : x,
+                        ),
+                      )
                     }
                     className="w-24"
                   />

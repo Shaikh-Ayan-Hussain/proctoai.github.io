@@ -86,15 +86,15 @@ describe("ProctoAI domain rules", () => {
     expect(validatePasswordPolicy("12345678").valid).toBe(false);
     expect(validatePasswordPolicy("Secure2026").valid).toBe(true);
 
-    expect(
-      validateExamSchedule("2026-10-25T10:00:00Z", "2026-10-25T12:00:00Z", 90, 0).valid,
-    ).toBe(false);
-    expect(
-      validateExamSchedule("2026-10-25T10:00:00Z", "2026-10-25T11:00:00Z", 90, 10).valid,
-    ).toBe(false);
-    expect(
-      validateExamSchedule("2026-10-25T10:00:00Z", "2026-10-25T12:00:00Z", 90, 10).valid,
-    ).toBe(true);
+    expect(validateExamSchedule("2026-10-25T10:00:00Z", "2026-10-25T12:00:00Z", 90, 0).valid).toBe(
+      false,
+    );
+    expect(validateExamSchedule("2026-10-25T10:00:00Z", "2026-10-25T11:00:00Z", 90, 10).valid).toBe(
+      false,
+    );
+    expect(validateExamSchedule("2026-10-25T10:00:00Z", "2026-10-25T12:00:00Z", 90, 10).valid).toBe(
+      true,
+    );
   });
 
   it("enforces BR-11 7-day single appeal window for confirmed flags only", () => {
@@ -127,31 +127,52 @@ describe("ProctoAI domain rules", () => {
 
   it("maps student and staff attempt statuses cleanly (Test Attempting -> Attempted -> Graded/Published)", () => {
     expect(getDisplayAttemptStatus("InProgress", { forStudent: true })).toBe("Test Attempting");
-    expect(getDisplayAttemptStatus("Flagged", { submittedAt: null, forStudent: true })).toBe("Test Attempting");
-    expect(getDisplayAttemptStatus("Flagged", { submittedAt: "2026-10-25T10:00:00Z", forStudent: true })).toBe("Attempted");
-    expect(getDisplayAttemptStatus("Flagged", { submittedAt: "2026-10-25T10:00:00Z", forStudent: false })).toBe("Flagged");
+    expect(getDisplayAttemptStatus("Flagged", { submittedAt: null, forStudent: true })).toBe(
+      "Test Attempting",
+    );
+    expect(
+      getDisplayAttemptStatus("Flagged", { submittedAt: "2026-10-25T10:00:00Z", forStudent: true }),
+    ).toBe("Attempted");
+    expect(
+      getDisplayAttemptStatus("Flagged", {
+        submittedAt: "2026-10-25T10:00:00Z",
+        forStudent: false,
+      }),
+    ).toBe("Flagged");
     expect(getDisplayAttemptStatus("Submitted", { forStudent: true })).toBe("Attempted");
     expect(getDisplayAttemptStatus("PendingManualGrading", { forStudent: true })).toBe("Attempted");
-    expect(getDisplayAttemptStatus("Graded", { isPublished: false, forStudent: true })).toBe("Attempted");
-    expect(getDisplayAttemptStatus("Graded", { isPublished: false, forStudent: false })).toBe("Graded");
-    expect(getDisplayAttemptStatus("Published", { isPublished: true, forStudent: true })).toBe("Graded");
-    expect(getDisplayAttemptStatus("Published", { isPublished: true, forStudent: false })).toBe("Published");
+    expect(getDisplayAttemptStatus("Graded", { isPublished: false, forStudent: true })).toBe(
+      "Attempted",
+    );
+    expect(getDisplayAttemptStatus("Graded", { isPublished: false, forStudent: false })).toBe(
+      "Graded",
+    );
+    expect(getDisplayAttemptStatus("Published", { isPublished: true, forStudent: true })).toBe(
+      "Graded",
+    );
+    expect(getDisplayAttemptStatus("Published", { isPublished: true, forStudent: false })).toBe(
+      "Published",
+    );
   });
 
   it("converts raw Postgres/Supabase constraints into plain-English messages and formats audit details", () => {
     expect(
       formatFriendlyError({
         code: "23505",
-        message: 'duplicate key value violates unique constraint "enrollments_course_id_student_id_key"',
+        message:
+          'duplicate key value violates unique constraint "enrollments_course_id_student_id_key"',
       }),
     ).toBe("This student is already enrolled in this course.");
 
     expect(
-      formatFriendlyError({ message: 'syntax error at or near "SELECT" on relation "attempts"' }, "Action failed."),
+      formatFriendlyError(
+        { message: 'syntax error at or near "SELECT" on relation "attempts"' },
+        "Action failed.",
+      ),
     ).toBe("Action failed.");
 
-    expect(
-      formatAuditDetails("user.created", { email: "alex@school.edu", role: "student" }),
-    ).toBe("Created a student account for alex@school.edu.");
+    expect(formatAuditDetails("user.created", { email: "alex@school.edu", role: "student" })).toBe(
+      "Created a student account for alex@school.edu.",
+    );
   });
 });

@@ -8,7 +8,10 @@ export const Route = createFileRoute("/_authenticated/teacher/alerts")({
   head: () => ({
     meta: [
       { title: "Proctoring Alerts — ProctoAI" },
-      { name: "description", content: "Review flagged proctoring alerts, add notes, and record human review decisions." },
+      {
+        name: "description",
+        content: "Review flagged proctoring alerts, add notes, and record human review decisions.",
+      },
       { property: "og:title", content: "Proctoring Alerts — ProctoAI" },
       { property: "og:description", content: "Human-in-the-loop alert review queue." },
       { property: "og:type", content: "website" },
@@ -26,7 +29,9 @@ function TeacherAlertsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Exam Alerts to Check</h1>
-        <p className="text-sm text-muted-foreground">Check flagged sessions, look at saved photos, and save your review decision.</p>
+        <p className="text-sm text-muted-foreground">
+          Check flagged sessions, look at saved photos, and save your review decision.
+        </p>
       </div>
       <ProctoringCockpit
         mode="alerts"

@@ -87,7 +87,9 @@ function StudentProfilePage() {
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">My Profile</h1>
-        <p className="text-sm text-muted-foreground">Update your personal details or change your password.</p>
+        <p className="text-sm text-muted-foreground">
+          Update your personal details or change your password.
+        </p>
       </div>
 
       <form onSubmit={handleProfileSave} className="procto-card space-y-4 p-6">
@@ -114,14 +116,19 @@ function StudentProfilePage() {
             <Input value={semester} onChange={(e) => setSemester(e.target.value)} />
           </div>
         </div>
-        <Button type="submit" disabled={saving}>{saving ? "Saving..." : "Save Profile Changes"}</Button>
+        <Button type="submit" disabled={saving}>
+          {saving ? "Saving..." : "Save Profile Changes"}
+        </Button>
       </form>
 
       <form onSubmit={handlePasswordSave} className="procto-card space-y-4 p-6">
-        <h2 className="text-base font-semibold">{profile.hasPassword ? "Change Password" : "Set Account Password"}</h2>
+        <h2 className="text-base font-semibold">
+          {profile.hasPassword ? "Change Password" : "Set Account Password"}
+        </h2>
         {!profile.hasPassword && (
           <p className="text-xs text-muted-foreground">
-            You signed in with Google. Set a password below if you would also like to sign in with email and password.
+            You signed in with Google. Set a password below if you would also like to sign in with
+            email and password.
           </p>
         )}
         {profile.hasPassword && (
@@ -140,11 +147,24 @@ function StudentProfilePage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>New Password</Label>
-            <Input type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Min 8 chars, letter + number" required />
+            <Input
+              type="password"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Min 8 chars, letter + number"
+              required
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Confirm Password</Label>
-            <Input type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
+            <Input
+              type="password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              required
+            />
           </div>
         </div>
         <Button type="submit" variant="outline" disabled={updatingPw}>

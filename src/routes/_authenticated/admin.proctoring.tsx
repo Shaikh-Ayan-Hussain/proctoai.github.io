@@ -26,7 +26,9 @@ function AdminProctoringPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Live Exam Monitoring</h1>
-        <p className="text-sm text-muted-foreground">Watch active exam sessions, review alerts, and protect saved photos when needed.</p>
+        <p className="text-sm text-muted-foreground">
+          Watch active exam sessions, review alerts, and protect saved photos when needed.
+        </p>
       </div>
       <ProctoringCockpit
         mode="live"

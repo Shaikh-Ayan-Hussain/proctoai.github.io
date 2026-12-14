@@ -5,7 +5,13 @@ import { Search } from "lucide-react";
 import { format } from "date-fns";
 import { StatusPill } from "@/components/proctoai-brand";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { getDisplayAttemptStatus } from "@/lib/proctoai-domain";
 import { useAuthProfile } from "@/routes/_authenticated/route";
 import { studentDashboardQuery } from "@/lib/student-queries";
@@ -51,12 +57,19 @@ function ExamHistoryPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Exam History</h1>
-        <p className="text-sm text-muted-foreground">All exams you started or finished, along with your status and marks.</p>
+        <p className="text-sm text-muted-foreground">
+          All exams you started or finished, along with your status and marks.
+        </p>
       </div>
       <div className="flex flex-wrap gap-3">
         <div className="relative flex-1 min-w-[220px]">
           <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by exam or course..." className="pl-9" />
+          <Input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search by exam or course..."
+            className="pl-9"
+          />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
           <SelectTrigger className="w-48">
@@ -99,14 +112,18 @@ function ExamHistoryPage() {
                   <tr key={r.id}>
                     <td className="px-5 py-3.5 font-semibold">
                       {r.exam?.title ?? "Exam"}
-                      <div className="text-xs font-normal text-muted-foreground">{r.exam?.course?.course_code}</div>
+                      <div className="text-xs font-normal text-muted-foreground">
+                        {r.exam?.course?.course_code}
+                      </div>
                     </td>
                     <td className="px-5 py-3.5 tnum">#{r.attempt_no}</td>
                     <td className="px-5 py-3.5 text-muted-foreground tnum">
                       {r.started_at ? format(new Date(r.started_at), "MMM d, yyyy h:mm a") : "—"}
                     </td>
                     <td className="px-5 py-3.5 font-medium tnum">
-                      {r.result?.published_at ? `${r.result.obtained_marks}/${r.result.total_marks} (${r.result.grade})` : "Waiting for grade"}
+                      {r.result?.published_at
+                        ? `${r.result.obtained_marks}/${r.result.total_marks} (${r.result.grade})`
+                        : "Waiting for grade"}
                     </td>
                     <td className="px-5 py-3.5">
                       <StatusPill status={displayStatus} />

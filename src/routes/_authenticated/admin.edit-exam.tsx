@@ -25,7 +25,8 @@ function AdminEditExamNoticePage() {
         <Lock className="mx-auto h-10 w-10 text-primary" />
         <h1 className="text-xl font-bold">Only Teachers Can Edit Exams</h1>
         <p className="text-sm text-muted-foreground">
-          Exam editing is disabled for admin accounts. You can check all published grades in Overall Results.
+          Exam editing is disabled for admin accounts. You can check all published grades in Overall
+          Results.
         </p>
         <Button asChild>
           <Link to="/admin/results">

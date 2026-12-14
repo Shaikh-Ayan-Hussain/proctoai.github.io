@@ -1,0 +1,5 @@
+{
+  "name": "ProctoAI",
+  "description": "Smart Online Exam Proctoring System for universities and institutions.",
+  "requestFramePermissions": ["camera"]
+}

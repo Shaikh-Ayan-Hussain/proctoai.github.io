@@ -5,7 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { apiClient } from "@/lib/api-client";
@@ -42,13 +48,21 @@ export function StaffCourseManager() {
   const [bulk, setBulk] = useState("");
   const [report, setReport] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [confirmDeleteCourse, setConfirmDeleteCourse] = useState<{ id: string; label: string } | null>(null);
-  const [confirmRemoveEnrollment, setConfirmRemoveEnrollment] = useState<{ id: string; name: string } | null>(null);
+  const [confirmDeleteCourse, setConfirmDeleteCourse] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
+  const [confirmRemoveEnrollment, setConfirmRemoveEnrollment] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
 
   const refresh = () => client.invalidateQueries({ queryKey: ["staff"] });
   const selectedCourseId = course || data?.courses[0]?.id || "";
   const enrolledStudentIds = new Set(
-    (data?.enrollments ?? []).filter((e) => e.course_id === selectedCourseId).map((e) => e.student_id),
+    (data?.enrollments ?? [])
+      .filter((e) => e.course_id === selectedCourseId)
+      .map((e) => e.student_id),
   );
 
   async function save(e: FormEvent) {
@@ -93,7 +107,10 @@ export function StaffCourseManager() {
         const person = students.find((s) => s.id === id);
         const label = person?.full_name ?? "Student";
         try {
-          await apiClient.post("/api/staff/enrollments", { course_id: selectedCourseId, student_id: id });
+          await apiClient.post("/api/staff/enrollments", {
+            course_id: selectedCourseId,
+            student_id: id,
+          });
           successCount += 1;
           messages.push(`${label}: Added to course.`);
         } catch (err) {
@@ -105,9 +122,15 @@ export function StaffCourseManager() {
       setReport(messages);
       setStudent("");
       if (successCount > 0 && !firstErrorMessage) {
-        toast.success(successCount === 1 ? "Student added to the course." : `${successCount} students added to the course.`);
+        toast.success(
+          successCount === 1
+            ? "Student added to the course."
+            : `${successCount} students added to the course.`,
+        );
       } else if (successCount > 0 && firstErrorMessage) {
-        toast.warning(`Added ${successCount} student(s). Some could not be added: ${firstErrorMessage}`);
+        toast.warning(
+          `Added ${successCount} student(s). Some could not be added: ${firstErrorMessage}`,
+        );
       } else if (firstErrorMessage) {
         toast.error(firstErrorMessage);
       }
@@ -128,7 +151,9 @@ export function StaffCourseManager() {
     const missing: string[] = [];
     for (const value of values) {
       const found = students.find(
-        (s) => s.email.toLowerCase() === value.toLowerCase() || s.user_code?.toLowerCase() === value.toLowerCase(),
+        (s) =>
+          s.email.toLowerCase() === value.toLowerCase() ||
+          s.user_code?.toLowerCase() === value.toLowerCase(),
       );
       if (found) ids.push(found.id);
       else missing.push(`${value}: No active student found with this email or ID.`);
@@ -226,7 +251,9 @@ export function StaffCourseManager() {
             ) : !courses.length ? (
               <tr>
                 <td className="p-6 text-center text-muted-foreground" colSpan={isAdmin ? 5 : 4}>
-                  {isAdmin ? "No courses found." : "No courses assigned to you yet. Ask an admin to create a course."}
+                  {isAdmin
+                    ? "No courses found."
+                    : "No courses assigned to you yet. Ask an admin to create a course."}
                 </td>
               </tr>
             ) : (
@@ -238,7 +265,9 @@ export function StaffCourseManager() {
                   </td>
                   <td className="p-3">{c.department || "—"}</td>
                   <td className="p-3">{c.teacher?.full_name ?? "—"}</td>
-                  <td className="p-3">{data?.enrollments.filter((e) => e.course_id === c.id).length ?? 0}</td>
+                  <td className="p-3">
+                    {data?.enrollments.filter((e) => e.course_id === c.id).length ?? 0}
+                  </td>
                   {isAdmin && (
                     <td className="p-3">
                       <div className="inline-flex items-center gap-1 whitespace-nowrap">
@@ -326,22 +355,39 @@ export function StaffCourseManager() {
               </SelectContent>
             </Select>
           </div>
-          <Button disabled={busy || isPending || !selectedCourseId} onClick={() => void enroll([student].filter(Boolean))}>
+          <Button
+            disabled={busy || isPending || !selectedCourseId}
+            onClick={() => void enroll([student].filter(Boolean))}
+          >
             <UserPlus className="mr-2 h-4 w-4" />
             Add Student
           </Button>
         </div>
 
         <div className="max-w-xl space-y-2">
-          <Label htmlFor="bulk-enrollment">Add Multiple Students (enter one email or student ID per line)</Label>
-          <Textarea id="bulk-enrollment" value={bulk} onChange={(e) => setBulk(e.target.value)} rows={3} />
-          <Button variant="outline" disabled={busy || !bulk.trim() || !selectedCourseId} onClick={() => void bulkEnroll()}>
+          <Label htmlFor="bulk-enrollment">
+            Add Multiple Students (enter one email or student ID per line)
+          </Label>
+          <Textarea
+            id="bulk-enrollment"
+            value={bulk}
+            onChange={(e) => setBulk(e.target.value)}
+            rows={3}
+          />
+          <Button
+            variant="outline"
+            disabled={busy || !bulk.trim() || !selectedCourseId}
+            onClick={() => void bulkEnroll()}
+          >
             Add All Students
           </Button>
         </div>
 
         {report.length > 0 && (
-          <div role="status" className="max-h-40 overflow-y-auto rounded-lg border border-border bg-muted/40 p-3 text-sm">
+          <div
+            role="status"
+            className="max-h-40 overflow-y-auto rounded-lg border border-border bg-muted/40 p-3 text-sm"
+          >
             {report.map((r, i) => (
               <p key={i}>{r}</p>
             ))}
@@ -383,15 +429,29 @@ export function StaffCourseManager() {
             <form onSubmit={save} className="space-y-4">
               <div className="space-y-1">
                 <Label htmlFor="course-code">Course Code</Label>
-                <Input id="course-code" value={code} onChange={(e) => setCode(e.target.value)} required />
+                <Input
+                  id="course-code"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  required
+                />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="course-name">Course Name</Label>
-                <Input id="course-name" value={name} onChange={(e) => setName(e.target.value)} required />
+                <Input
+                  id="course-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="course-department">Department</Label>
-                <Input id="course-department" value={department} onChange={(e) => setDepartment(e.target.value)} />
+                <Input
+                  id="course-department"
+                  value={department}
+                  onChange={(e) => setDepartment(e.target.value)}
+                />
               </div>
               <div className="space-y-1">
                 <Label>Assigned Teacher</Label>
